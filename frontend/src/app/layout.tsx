@@ -1,26 +1,14 @@
 import type { Metadata } from "next";
-import { Figtree, JetBrains_Mono, Rethink_Sans } from "next/font/google";
 import type { ReactNode } from "react";
 import { AuthProvider } from "@/components/AuthContext";
 import { MotionRoot } from "@/components/MotionRoot";
 import { ToastProvider } from "@/components/ToastProvider";
+import "@fontsource-variable/rethink-sans/wght.css";
+import "@fontsource-variable/figtree/wght.css";
+import "@fontsource/jetbrains-mono/latin-400.css";
+import "@fontsource/jetbrains-mono/latin-500.css";
+import "@fontsource/jetbrains-mono/latin-600.css";
 import "./globals.css";
-
-const rethinkSans = Rethink_Sans({
-  subsets: ["latin"],
-  variable: "--font-rethink",
-});
-
-const figtree = Figtree({
-  subsets: ["latin"],
-  variable: "--font-figtree",
-});
-
-const jetbrains = JetBrains_Mono({
-  subsets: ["latin"],
-  weight: ["400", "500", "600"],
-  variable: "--font-jetbrains",
-});
 
 export const metadata: Metadata = {
   title: "BatchNotes — CSE 1–5 Academic Hub",
@@ -29,11 +17,7 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html
-      lang="en"
-      className={`${rethinkSans.variable} ${figtree.variable} ${jetbrains.variable}`}
-      suppressHydrationWarning
-    >
+    <html lang="en" suppressHydrationWarning>
       <body className="min-h-screen bg-bg text-fg font-sans antialiased">
         <MotionRoot>
           <AuthProvider>
