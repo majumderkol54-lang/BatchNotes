@@ -87,23 +87,55 @@ def create_app(
 
         uid = str(claims["sub"]).strip()
         email = str(claims.get("email") or "").strip().lower()
-        name = str(claims.get("name") or "").strip() or (email.split("@")[0] if "@" in email else "Student")
+        name = str(claims.get("name") or "").strip() or (email.split("@")[0] if "@" in email else "College User")
 
+        # A verified college email is the sole source of the student/faculty role.
+        if claims.get("email_verified") is not True or "@" not in email:
+            raise HTTPException(status_code=403, detail="Use a verified college Google account to access BatchNotes.")
+        email_domain = email.rsplit("@", 1)[1]
+        if email_domain == cfg.student_email_domain:
+            role = "student"
+        elif email_domain == cfg.teacher_email_domain:
+            role = "teacher"
+        else:
+            raise HTTPException(status_code=403, detail="Only authorised @tint.edu.in student and @tict.edu.in faculty accounts can access BatchNotes.")
+
+        now = _now_iso()
         with db.connect() as conn:
             row = conn.execute("SELECT * FROM students WHERE id = ?", (uid,)).fetchone()
+            if row:
+                conn.execute(
+                    "UPDATE students SET role = ?, email = CASE WHEN ? != '' THEN ? ELSE email END, updated_at = ? WHERE id = ?",
+                    (role, email, email, now, uid),
+                )
+                row = conn.execute("SELECT * FROM students WHERE id = ?", (uid,)).fetchone()
+            elif role == "teacher":
+                conn.execute(
+                    """
+                    INSERT INTO students (id, provider, full_name, email, role, student_id, section, profile_completed, created_at, updated_at)
+                    VALUES (?, ?, ?, ?, 'teacher', '', '', TRUE, ?, ?)
+                    """,
+                    (uid, extract_provider(claims), name, email, now, now),
+                )
+                row = conn.execute("SELECT * FROM students WHERE id = ?", (uid,)).fetchone()
+
         if row:
-            student = db.student_row_to_dict(row)
-            if not student["email"] and email:
-                student["email"] = email
-            if not student["fullName"] and name:
-                student["fullName"] = name
-            return student
+            account = db.student_row_to_dict(row)
+            account["role"] = role
+            if role == "teacher":
+                account["profileCompleted"] = True
+            if not account["email"] and email:
+                account["email"] = email
+            if not account["fullName"] and name:
+                account["fullName"] = name
+            return account
 
         return {
             "id": uid,
             "provider": extract_provider(claims),
             "fullName": name,
             "email": email,
+            "role": role,
             "studentId": "",
             "section": "",
             "profileCompleted": False,
@@ -163,6 +195,8 @@ def create_app(
 
     @app.put("/api/v1/auth/me")
     async def put_me(body: ProfileUpdateBody, user: dict = Depends(require_user)) -> dict:
+        if user.get("role") != "student":
+            raise HTTPException(status_code=403, detail="Faculty accounts do not use student profile registration.")
         clean_name = body.fullName.strip() or user["fullName"].strip()
         clean_id = body.studentId.strip().upper()
         clean_section = body.section.strip()
@@ -181,8 +215,8 @@ def create_app(
                 created_at = existing["created_at"] if existing else now
                 conn.execute(
                     """
-                    INSERT INTO students (id, provider, full_name, email, student_id, section, profile_completed, created_at, updated_at)
-                    VALUES (?, ?, ?, ?, ?, ?, TRUE, ?, ?)
+                    INSERT INTO students (id, provider, full_name, email, role, student_id, section, profile_completed, created_at, updated_at)
+                    VALUES (?, ?, ?, ?, 'student', ?, ?, TRUE, ?, ?)
                     ON CONFLICT(id) DO UPDATE SET
                         full_name = excluded.full_name,
                         email = CASE WHEN excluded.email != '' THEN excluded.email ELSE students.email END,
@@ -274,6 +308,8 @@ def create_app(
         file: UploadFile = File(...),
         user: dict = Depends(require_user),
     ) -> dict:
+        if user.get("role") != "student":
+            raise HTTPException(status_code=403, detail="Only student accounts can upload contributions.")
         if needs_profile_completion(user):
             raise HTTPException(status_code=400, detail="Complete your student profile before uploading notes.")
 
