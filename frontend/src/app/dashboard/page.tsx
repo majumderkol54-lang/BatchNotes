@@ -9,8 +9,8 @@ import { useAuth } from "@/components/AuthContext";
 import { StatusBadge } from "@/components/StatusBadge";
 import { AnimatedHeadline } from "@/components/TypeMotion";
 import { CoverageBarList, PageEnter, StatTile } from "@/components/WorkspaceMotion";
-import { fetchNotes, fetchStats, fetchSubjects, getCachedNotes, getCachedStats } from "@/lib/api";
-import { AI_STATUSES, SECTIONS, type NoteContribution, type NoteStats, type Subject } from "@/lib/subjects";
+import { downloadModulePdf, fetchModuleDocuments, fetchNotes, fetchStats, fetchSubjects, getCachedNotes, getCachedStats } from "@/lib/api";
+import { AI_STATUSES, SECTIONS, type ModuleDocument, type NoteContribution, type NoteStats, type Subject } from "@/lib/subjects";
 import { categoryToneClasses, cn, formatDate } from "@/lib/utils";
 
 const SECTION_BAR_TONES = ["primary", "teal", "indigo", "accent", "success"] as const;
@@ -20,6 +20,7 @@ export default function DashboardPage() {
   const [stats, setStats] = useState<NoteStats | null>(null);
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [recent, setRecent] = useState<NoteContribution[]>([]);
+  const [publishedDocuments, setPublishedDocuments] = useState<ModuleDocument[]>([]);
 
   useEffect(() => {
     if (!user) return;
@@ -32,10 +33,12 @@ export default function DashboardPage() {
       fetchStats({ forceRefresh: Boolean(cachedStats?.needsRefresh), userId: user.id }),
       fetchSubjects(),
       fetchNotes({}, { forceRefresh: Boolean(cachedNotes?.needsRefresh), userId: user.id }),
-    ]).then(([s, subs, notesRes]) => {
+      fetchModuleDocuments(),
+    ]).then(([s, subs, notesRes, docsRes]) => {
       if (s) setStats(s);
       setSubjects(subs);
       if (notesRes.ok) setRecent(notesRes.notes.slice(0, 4));
+      if (docsRes.ok) setPublishedDocuments(docsRes.documents);
     });
   }, [user]);
 
@@ -112,6 +115,39 @@ export default function DashboardPage() {
             icon={Layers}
             tone="indigo"
           />
+        </section>
+
+        <section className="space-y-4">
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <h2 className="font-display text-xl font-bold text-fg">Published Module Notes</h2>
+              <p className="mt-0.5 text-xs text-fg-muted">Faculty-published consolidated PDFs for your subjects.</p>
+            </div>
+            <Link href="/library" className="text-xs font-bold text-primary hover:underline">Browse all contributions</Link>
+          </div>
+          {publishedDocuments.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-border-strong bg-surface p-5 text-sm text-fg-muted">
+              No consolidated module PDFs have been published yet.
+            </div>
+          ) : (
+            <div className="grid gap-3 md:grid-cols-2">
+              {publishedDocuments.map((document) => (
+                <div key={document.id} className="flex items-center justify-between gap-3 rounded-xl border border-border bg-surface p-4">
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-bold text-fg">{document.subjectName} · Module {document.moduleNumber}</p>
+                    <p className="mt-1 truncate text-xs text-fg-muted">{document.moduleTitle}</p>
+                    <p className="mt-1 text-xs text-fg-subtle">{document.contributionCount} contributions merged</p>
+                  </div>
+                  <button type="button" onClick={async () => {
+                    const result = await downloadModulePdf(document.id, document.fileName);
+                    if (!result.ok) window.alert(result.error || "Could not download the PDF.");
+                  }} className="shrink-0 rounded-lg bg-primary px-3 py-2 text-xs font-bold text-on-primary">
+                    Download PDF
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
         </section>
 
         <section className="space-y-4">
