@@ -284,13 +284,53 @@ def test_upload_search_download_ai_and_owner_delete(client, tmp_path: Path):
     )
     assert synth.status_code == 200
     assert synth.json()["contributionCount"] == 1
+    document_id = synth.json()["document"]["id"]
+    assert synth.json()["document"]["status"] == "draft"
+
+    # Students can see only published module documents.
+    assert tc.get("/api/v1/module-documents", headers={"Authorization": f"Bearer {meera}"}).json()["documents"] == []
+    faculty_docs = tc.get("/api/v1/module-documents", headers={"Authorization": f"Bearer {faculty}"})
+    assert faculty_docs.status_code == 200
+    assert len(faculty_docs.json()["documents"]) == 1
+    assert tc.get(
+        f"/api/v1/module-documents/{document_id}/download",
+        headers={"Authorization": f"Bearer {meera}"},
+    ).status_code == 404
+    assert tc.patch(
+        f"/api/v1/module-documents/{document_id}",
+        headers={"Authorization": f"Bearer {meera}"},
+        json={"status": "published"},
+    ).status_code == 403
+    published = tc.patch(
+        f"/api/v1/module-documents/{document_id}",
+        headers={"Authorization": f"Bearer {faculty}"},
+        json={"status": "published"},
+    )
+    assert published.status_code == 200
+    assert published.json()["document"]["status"] == "published"
+    student_docs = tc.get("/api/v1/module-documents", headers={"Authorization": f"Bearer {meera}"})
+    assert len(student_docs.json()["documents"]) == 1
+    student_pdf = tc.get(
+        f"/api/v1/module-documents/{document_id}/download",
+        headers={"Authorization": f"Bearer {meera}"},
+    )
+    assert student_pdf.status_code == 200
+    assert student_pdf.headers["content-type"] == "application/pdf"
+    discarded = tc.patch(
+        f"/api/v1/module-documents/{document_id}",
+        headers={"Authorization": f"Bearer {faculty}"},
+        json={"status": "discarded"},
+    )
+    assert discarded.status_code == 200
+    assert tc.get("/api/v1/module-documents", headers={"Authorization": f"Bearer {meera}"}).json()["documents"] == []
 
     # Non-owner delete forbidden (403)
     assert tc.delete(f"/api/v1/notes/{note_id}", headers={"Authorization": f"Bearer {meera}"}).status_code == 403
 
     # Owner delete succeeds and cleans disk
     assert tc.delete(f"/api/v1/notes/{note_id}", headers={"Authorization": f"Bearer {aarav}"}).status_code == 200
-    assert list((tmp_path / "uploads").rglob("*.pdf")) == []
+    remaining_pdfs = list((tmp_path / "uploads").rglob("*.pdf"))
+    assert len(remaining_pdfs) == 1  # The generated module PDF is retained; the student source was deleted.
 
 
 def test_live_ai_failure_returns_explicit_warning(tmp_path: Path, rsa_keys, monkeypatch):
