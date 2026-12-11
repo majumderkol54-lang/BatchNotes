@@ -60,7 +60,7 @@ def _looks_like_plausible_name(value: str) -> bool:
         return False
     if len(letters) >= 5 and len(set(letters)) <= 2:
         return False
-    if re.search(r"(.)\\1{3,}", letters):
+    if re.search(r"(.)\1{3,}", letters):
         return False
     if any(sequence in letters for sequence in ("qwerty", "asdfgh", "zxcvbn", "poiuy", "lkjhg", "mnbvc")):
         return False
