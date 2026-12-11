@@ -20,18 +20,18 @@ import {
   NavUnderlineLink,
 } from "@/components/TypeMotion";
 import { firebaseInitError } from "@/lib/firebase";
-import { SECTIONS } from "@/lib/subjects";
+import { PROGRAMMES } from "@/lib/subjects";
 import { cn } from "@/lib/utils";
 
 const HERO_FACTS = [
   { figure: "14", num: 14, suffix: "", label: "MAKAUT 2026 courses across 4 categories" },
-  { figure: "CSE 1 to 5", num: null, suffix: "", label: "Cross-section module notes alignment" },
+  { figure: "10", num: 10, suffix: "", label: "Engineering streams represented" },
   { figure: "25 MB", num: 25, suffix: " MB", label: "Validated PDF uploads parsed with PyMuPDF" },
   { figure: "100%", num: 100, suffix: "%", label: "Original contributed PDFs preserved" },
 ];
 
 const ACCESS_GUARANTEES = [
-  "Unique uppercase Student ID verified server-side across CSE 1 to 5",
+  "Student identity and programme details verified server-side",
   "Original contributed PDFs remain downloadable unmodified",
   "Google sign-in or academic email registration with instant profile sync",
 ];
@@ -41,7 +41,7 @@ export default function LandingPage() {
   const { firebaseUser, user, loading, needsProfileCompletion, backendError, refreshProfile, signOut } =
     useAuth();
   const [dark, setDark] = useState(false);
-  const [activeSectionIndex, setActiveSectionIndex] = useState<number | null>(0);
+  const [activeProgrammeIndex, setActiveProgrammeIndex] = useState<number | null>(0);
   const [authModalOpen, setAuthModalOpen] = useState(false);
 
   const heroSectionRef = useRef<HTMLElement>(null);
@@ -215,11 +215,11 @@ export default function LandingPage() {
               <AnimatedHeadline
                 as="h1"
                 scrollTriggered={false}
-                text="Shared CSE notes, verified together."
+                text="Shared engineering notes, verified together."
                 className="font-display text-4xl font-bold leading-[1.04] tracking-tight text-fg sm:text-5xl lg:text-[4.15rem]"
               />
               <p className="mt-5 max-w-[44ch] text-base leading-relaxed text-fg-muted sm:text-xl">
-                Share CSE 1 to 5 PDFs across all 14 MAKAUT courses.
+                Share and synthesize notes across all 10 engineering streams.
               </p>
 
               <div className="mt-7 flex flex-wrap items-center gap-3">
@@ -234,23 +234,23 @@ export default function LandingPage() {
                   href="#syllabus"
                   className="inline-flex h-12 items-center rounded-xl border border-border-strong bg-surface px-5 text-sm font-bold whitespace-nowrap text-fg transition-colors hover:bg-sunken"
                 >
-                  Browse 14 Courses
+                  Browse Courses
                 </a>
               </div>
 
               <div className="mt-8 border-t border-border pt-5">
                 <p className="mb-2.5 text-xs font-semibold text-fg-muted">
-                  Focus CSE node in 3D view
+                  Explore your stream in 3D
                 </p>
-                <div className="flex flex-wrap gap-2" role="group" aria-label="CSE Section Highlight">
-                  {SECTIONS.map((sec, idx) => {
-                    const active = activeSectionIndex === idx;
+                <div className="flex flex-wrap gap-2" role="group" aria-label="Engineering programme selector">
+                  {PROGRAMMES.map((programme, idx) => {
+                    const active = activeProgrammeIndex === idx;
                     return (
                       <button
-                        key={sec}
+                        key={programme}
                         type="button"
                         onClick={() =>
-                          setActiveSectionIndex((prev) => (prev === idx ? null : idx))
+                          setActiveProgrammeIndex((prev) => (prev === idx ? null : idx))
                         }
                         aria-pressed={active}
                         className={cn(
@@ -260,7 +260,7 @@ export default function LandingPage() {
                             : "border-border bg-surface text-fg-muted hover:text-fg",
                         )}
                       >
-                        {sec}
+                        {programme}
                       </button>
                     );
                   })}
@@ -270,7 +270,7 @@ export default function LandingPage() {
 
             <div className="min-w-0">
               <HeroScene
-                activeSectionIndex={activeSectionIndex}
+                activeProgrammeIndex={activeProgrammeIndex}
                 scrollProgress={heroScrollProgress}
                 className="h-[340px] w-full sm:h-[440px] lg:h-[520px]"
               />
@@ -328,7 +328,7 @@ export default function LandingPage() {
             <div className="lg:col-span-5">
               <AnimatedHeadline
                 as="h2"
-                text="Ready for First-Year CSE?"
+                text="Ready for your first-year engineering journey?"
                 className="font-display text-3xl font-bold leading-tight text-fg sm:text-4xl lg:text-[2.85rem]"
               />
               <p className="mt-4 max-w-[46ch] text-base leading-relaxed text-fg-muted">
@@ -360,7 +360,7 @@ export default function LandingPage() {
           <div>
             <p className="font-display text-lg font-bold text-fg">BatchNotes</p>
             <p className="mt-1 text-xs text-fg-subtle">
-              MAKAUT First-Year 2026-27 Academic Archive for CSE Sections 1 to 5.
+              MAKAUT First-Year 2026-27 Academic Archive across 10 engineering streams.
             </p>
           </div>
           <nav
@@ -371,7 +371,7 @@ export default function LandingPage() {
               3D Pipeline
             </a>
             <a href="#syllabus" className="hover:text-fg">
-              14 Courses
+              First-Year Courses
             </a>
             <a href="#verification" className="hover:text-fg">
               AI Study Desk
