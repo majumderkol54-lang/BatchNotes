@@ -184,8 +184,7 @@ def test_upload_search_download_ai_and_owner_delete(client, tmp_path: Path):
     ).status_code == 200
     assert tc.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {faculty}"}).status_code == 200
 
-    # An empty assignment table must fail closed: faculty see no notes or documents
-    # and cannot synthesize any subject until an explicit assignment is provisioned.
+    # Faculty-domain accounts can access every department and section without named assignments.
     unassigned_notes = tc.get("/api/v1/notes", headers={"Authorization": f"Bearer {faculty}"})
     assert unassigned_notes.status_code == 200
     assert unassigned_notes.json()["notes"] == []
@@ -197,16 +196,7 @@ def test_upload_search_download_ai_and_owner_delete(client, tmp_path: Path):
         headers={"Authorization": f"Bearer {faculty}"},
         json={"subjectId": "bee", "moduleNumber": 2},
     )
-    assert unassigned_synth.status_code == 403
-
-    with tc.app.state.database.connect() as conn:
-        conn.execute(
-            """
-            INSERT INTO faculty_assignments (id, faculty_id, subject_id, section, active, created_at, updated_at)
-            VALUES (?, ?, ?, ?, TRUE, ?, ?)
-            """,
-            ("assign-faculty-bee-cse2", "uid-faculty", "bee", "CSE 2", "2026-12-11T00:00:00Z", "2026-12-11T00:00:00Z"),
-        )
+    assert unassigned_synth.status_code == 400  # No contributions exist yet; faculty access is authorised.
 
     # A student cannot spoof another section during upload.
     wrong_section = tc.post(
@@ -349,17 +339,17 @@ def test_upload_search_download_ai_and_owner_delete(client, tmp_path: Path):
         json={"subjectId": "bee", "moduleNumber": 2},
     )
     assert synth.status_code == 200
-    assert synth.json()["contributionCount"] == 1
+    assert synth.json()["contributionCount"] == 2
     document_id = synth.json()["document"]["id"]
     assert synth.json()["document"]["status"] == "draft"
     faculty_note_list = tc.get("/api/v1/notes", headers={"Authorization": f"Bearer {faculty}"})
     assert faculty_note_list.status_code == 200
-    assert len(faculty_note_list.json()["notes"]) == 1
+    assert len(faculty_note_list.json()["notes"]) == 2
     assert faculty_note_list.json()["notes"][0]["contributorSection"] == "CSE 2"
     assert tc.get(
         f"/api/v1/notes/{other_section_note_id}",
         headers={"Authorization": f"Bearer {faculty}"},
-    ).status_code == 404
+    ).status_code == 200
 
     # Students can see only published module documents.
     assert tc.get("/api/v1/module-documents", headers={"Authorization": f"Bearer {meera}"}).json()["documents"] == []
@@ -442,16 +432,6 @@ def test_live_ai_failure_returns_explicit_warning(tmp_path: Path, rsa_keys, monk
 
     async def fake_fail(*_args, **_kwargs):
         return None, "Gemini HTTP 503"
-
-    # Faculty must have an explicit subject + section assignment before synthesis.
-    with tc.app.state.database.connect() as conn:
-        conn.execute(
-            """
-            INSERT INTO faculty_assignments (id, faculty_id, subject_id, section, active, created_at, updated_at)
-            VALUES (?, ?, ?, ?, TRUE, ?, ?)
-            """,
-            ("assign-faculty-physics-cse2", "uid-faculty", "physics", "CSE 2", "2026-12-11T00:00:00Z", "2026-12-11T00:00:00Z"),
-        )
 
     monkeypatch.setattr(ai_mod, "_call_gemini", fake_fail)
     res = tc.post(
