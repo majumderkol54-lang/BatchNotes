@@ -1,4 +1,4 @@
-export const SECTIONS = ["CSE 1", "CSE 2", "CSE 3", "CSE 4", "CSE 5", "CSE+AI/ML 1", "CSE+AI/ML 2", "IT 1", "IT 2", "ECE", "CE", "ME", "EE", "CSE+IoT", "CSE+DS", "CSE+CSBS"] as const;
+export const SECTIONS = ["CSE 1", "CSE 2", "CSE 3", "CSE 4", "CSE 5", "CSE+AIML 1", "CSE+AIML 2", "IT 1", "IT 2", "ECE", "CE", "ME", "EE", "CSE+IoT", "CSE+DS", "CSE+CSBS"] as const;
 
 export const AI_STATUSES = {
   PENDING: "Pending AI Analysis",
