@@ -153,6 +153,7 @@ def test_upload_search_download_ai_and_owner_delete(client, tmp_path: Path):
     tc, priv = client
     aarav = sign_firebase_jwt(priv, uid="uid-aarav", email="aarav@tint.edu.in", name="Aarav Sen")
     meera = sign_firebase_jwt(priv, uid="uid-meera", email="meera@tint.edu.in", name="Meera Das")
+    faculty = sign_firebase_jwt(priv, uid="uid-faculty", email="faculty@tict.edu.in", name="Faculty Member")
 
     assert tc.put(
         "/api/v1/auth/me",
@@ -267,12 +268,18 @@ def test_upload_search_download_ai_and_owner_delete(client, tmp_path: Path):
         headers={"Authorization": f"Bearer {meera}"},
         json={"noteId": note_id, "outcome": "Needs Review"},
     )
-    assert analyzed.status_code == 200
-    assert analyzed.json()["note"]["aiStatus"] == "Verified"
+    assert analyzed.status_code == 410
 
-    synth = tc.post(
+    # Students cannot start synthesis; faculty can.
+    denied_synth = tc.post(
         "/api/v1/ai/synthesize",
         headers={"Authorization": f"Bearer {meera}"},
+        json={"subjectId": "bee", "moduleNumber": 2},
+    )
+    assert denied_synth.status_code == 403
+    synth = tc.post(
+        "/api/v1/ai/synthesize",
+        headers={"Authorization": f"Bearer {faculty}"},
         json={"subjectId": "bee", "moduleNumber": 2},
     )
     assert synth.status_code == 200
@@ -299,12 +306,14 @@ def test_live_ai_failure_returns_explicit_warning(tmp_path: Path, rsa_keys, monk
     )
     verifier = FirebaseVerifier("batchnotes-c3d9f", fixed_keys={"test-kid": pub})
     tc = TestClient(create_app(settings=settings, verifier=verifier))
-    tok = sign_firebase_jwt(priv)
+    tok = sign_firebase_jwt(priv, uid="uid-student", email="student@tint.edu.in")
+    faculty_tok = sign_firebase_jwt(priv, uid="uid-faculty", email="faculty@tict.edu.in", name="Faculty Member")
     tc.put(
         "/api/v1/auth/me",
         headers={"Authorization": f"Bearer {tok}"},
         json={"fullName": "Aarav Sen", "studentId": "24CSE010", "section": "CSE 2"},
     )
+    assert tc.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {faculty_tok}"}).status_code == 200
     pdf = make_pdf_bytes("Wave Optics interference and diffraction fundamentals for CSE.")
     note_id = tc.post(
         "/api/v1/notes",
@@ -317,7 +326,11 @@ def test_live_ai_failure_returns_explicit_warning(tmp_path: Path, rsa_keys, monk
         return None, "Gemini HTTP 503"
 
     monkeypatch.setattr(ai_mod, "_call_gemini", fake_fail)
-    res = tc.post("/api/v1/ai/analyze", headers={"Authorization": f"Bearer {tok}"}, json={"noteId": note_id})
+    res = tc.post(
+        "/api/v1/ai/synthesize",
+        headers={"Authorization": f"Bearer {faculty_tok}"},
+        json={"subjectId": "physics", "moduleNumber": 2},
+    )
     assert res.status_code == 200
     assert "warning" in res.json()
     assert "Gemini HTTP 503" in res.json()["warning"]
