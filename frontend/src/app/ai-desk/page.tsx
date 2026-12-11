@@ -14,6 +14,7 @@ import { AnimatedCategoryTabs, PageEnter } from "@/components/WorkspaceMotion";
 import {
   analyzeNote,
   downloadPdf,
+  downloadModulePdf,
   fetchNoteById,
   fetchNotes,
   fetchSubjects,
@@ -43,6 +44,8 @@ function AiDeskContent() {
     moduleNumber: number;
     mode: string;
     markdown: string;
+    documentId: string;
+    fileName: string;
   } | null>(null);
 
   const refreshAll = useCallback(async () => {
@@ -119,6 +122,8 @@ function AiDeskContent() {
       moduleNumber: res.moduleNumber,
       mode: res.mode,
       markdown: res.synthesizedMarkdown,
+      documentId: res.document.id,
+      fileName: res.document.fileName,
     });
   };
 
@@ -419,12 +424,23 @@ function AiDeskContent() {
             <div className="mt-5 rounded-xl border border-border bg-bg p-4">
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                 <strong className="font-display text-base text-fg">
-                  Module Synthesis ({synthOutput.subjectName}, Module {synthOutput.moduleNumber})
+                  Module Synthesis ({synthOutput.subjectName}, Module {synthOutput.moduleNumber}) · Draft for faculty review
                 </strong>
                 <div className="flex items-center gap-2">
                   <span className="rounded-full border border-indigo/25 bg-indigo-soft px-2.5 py-0.5 font-mono text-xs font-medium text-indigo">
                     {synthOutput.mode}
                   </span>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const result = await downloadModulePdf(synthOutput.documentId, synthOutput.fileName);
+                      if (!result.ok) showToast(result.error || "PDF download failed.", "danger");
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-xs font-bold text-on-primary"
+                  >
+                    <FileDown className="size-3.5" aria-hidden="true" />
+                    Download Final PDF
+                  </button>
                   <button
                     type="button"
                     onClick={() =>
@@ -434,10 +450,9 @@ function AiDeskContent() {
                         "text/markdown;charset=utf-8",
                       )
                     }
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-xs font-bold text-on-primary"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-bg px-3 py-1.5 text-xs font-medium text-fg"
                   >
-                    <FileDown className="size-3.5" aria-hidden="true" />
-                    Download Guide (.md)
+                    Download Source (.md)
                   </button>
                 </div>
               </div>
