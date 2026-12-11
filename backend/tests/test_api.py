@@ -25,7 +25,7 @@ def sign_firebase_jwt(
     kid: str = "test-kid",
     project_id: str = "batchnotes-c3d9f",
     uid: str = "uid-aarav",
-    email: str = "aarav@example.com",
+    email: str = "aarav@tint.edu.in",
     name: str = "Aarav Sen",
     exp_delta_seconds: int = 3600,
 ) -> str:
@@ -35,6 +35,7 @@ def sign_firebase_jwt(
         "iss": f"https://securetoken.google.com/{project_id}",
         "sub": uid,
         "email": email,
+        "email_verified": True,
         "name": name,
         "iat": int((now - timedelta(seconds=10)).timestamp()),
         "exp": int((now + timedelta(seconds=exp_delta_seconds)).timestamp()),
@@ -97,14 +98,26 @@ def test_firebase_jwt_validation_and_duplicate_student_id(client):
 
     expired = sign_firebase_jwt(priv, exp_delta_seconds=-60)
     wrong_aud = sign_firebase_jwt(priv, project_id="other-project")
-    valid = sign_firebase_jwt(priv, uid="uid-aarav", email="aarav@example.com", name="Aarav Sen")
+    valid = sign_firebase_jwt(priv, uid="uid-aarav", email="aarav@tint.edu.in", name="Aarav Sen")
     tampered = valid[:-4] + "AAAA"
 
     for bad in (expired, wrong_aud, tampered):
         assert tc.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {bad}"}).status_code == 401
 
+    # Only verified student-domain and faculty-domain identities are admitted.
+    personal = sign_firebase_jwt(priv, uid="uid-personal", email="person@gmail.com")
+    denied = tc.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {personal}"})
+    assert denied.status_code == 403
+
+    teacher_token = sign_firebase_jwt(priv, uid="uid-teacher", email="faculty@tict.edu.in", name="Faculty Member")
+    teacher_me = tc.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {teacher_token}"})
+    assert teacher_me.status_code == 200
+    assert teacher_me.json()["user"]["role"] == "teacher"
+    assert teacher_me.json()["needsProfileCompletion"] is False
+
     me = tc.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {valid}"})
     assert me.status_code == 200
+    assert me.json()["user"]["role"] == "student"
     assert me.json()["needsProfileCompletion"] is True
 
     # Cannot upload notes before completing profile
@@ -127,7 +140,7 @@ def test_firebase_jwt_validation_and_duplicate_student_id(client):
     assert saved.json()["needsProfileCompletion"] is False
 
     # Second student claiming same Student ID gets 409 Conflict
-    meera_tok = sign_firebase_jwt(priv, uid="uid-meera", email="meera@gmail.com", name="Meera Das")
+    meera_tok = sign_firebase_jwt(priv, uid="uid-meera", email="meera@tint.edu.in", name="Meera Das")
     dup = tc.put(
         "/api/v1/auth/me",
         headers={"Authorization": f"Bearer {meera_tok}"},
@@ -138,8 +151,8 @@ def test_firebase_jwt_validation_and_duplicate_student_id(client):
 
 def test_upload_search_download_ai_and_owner_delete(client, tmp_path: Path):
     tc, priv = client
-    aarav = sign_firebase_jwt(priv, uid="uid-aarav", email="aarav@example.com", name="Aarav Sen")
-    meera = sign_firebase_jwt(priv, uid="uid-meera", email="meera@gmail.com", name="Meera Das")
+    aarav = sign_firebase_jwt(priv, uid="uid-aarav", email="aarav@tint.edu.in", name="Aarav Sen")
+    meera = sign_firebase_jwt(priv, uid="uid-meera", email="meera@tint.edu.in", name="Meera Das")
 
     assert tc.put(
         "/api/v1/auth/me",
