@@ -189,6 +189,37 @@ async def analyze_note_content(settings: Settings, note: dict) -> tuple[dict, st
         return build_heuristic_review(note, combined), "Live AI returned invalid JSON; used server heuristic preview instead."
 
 
+def ocr_pdf_bytes(data: bytes, api_key: str, max_pages: int = 30) -> str:
+    """Run the teammate's preprocessing + Gemini OCR components on a scanned PDF."""
+    import cv2
+    import numpy as np
+    import pymupdf
+
+    from .AI_pipeline_batchnotes.PipelineComp.ocr import read_page
+    from .AI_pipeline_batchnotes.PipelineComp.preprocess import clean
+
+    if not api_key:
+        raise RuntimeError("Gemini API key is not configured for scanned-PDF OCR.")
+
+    extracted: list[str] = []
+    with pymupdf.open(stream=data, filetype="pdf") as document:
+        for page_number, page in enumerate(document):
+            if page_number >= max_pages:
+                extracted.append("[OCR stopped at the configured page limit.]")
+                break
+            pixmap = page.get_pixmap(dpi=180, alpha=False)
+            rgb = np.frombuffer(pixmap.samples, dtype=np.uint8).reshape(pixmap.height, pixmap.width, 3)
+            bgr = cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)
+            transcription, diagrams = read_page(clean(bgr), api_key)
+            if transcription.strip():
+                extracted.append(f"Page {page_number + 1}\n{transcription.strip()}")
+            if diagrams:
+                extracted.append(
+                    "Diagram descriptions:\n" + "\n".join(f"- {item}" for item in diagrams)
+                )
+    return "\n\n".join(extracted).strip()
+
+
 async def synthesize_module_notes(settings: Settings, subject: dict, module: dict, notes: list[dict]) -> dict:
     if not notes:
         return {
