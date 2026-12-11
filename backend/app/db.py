@@ -47,6 +47,7 @@ class Database:
                     provider TEXT NOT NULL,
                     full_name TEXT NOT NULL,
                     email TEXT NOT NULL,
+                    role TEXT NOT NULL DEFAULT 'student',
                     student_id TEXT NOT NULL DEFAULT '',
                     section TEXT NOT NULL DEFAULT '',
                     profile_completed BOOLEAN NOT NULL DEFAULT FALSE,
@@ -55,6 +56,7 @@ class Database:
                 )""",
                 """CREATE UNIQUE INDEX IF NOT EXISTS idx_students_student_id
                     ON students(student_id) WHERE student_id != ''""",
+                "ALTER TABLE students ADD COLUMN IF NOT EXISTS role TEXT NOT NULL DEFAULT 'student'",
                 """CREATE TABLE IF NOT EXISTS notes (
                     id TEXT PRIMARY KEY,
                     subject_id TEXT NOT NULL,
@@ -94,6 +96,7 @@ class Database:
                         provider TEXT NOT NULL,
                         full_name TEXT NOT NULL,
                         email TEXT NOT NULL,
+                    role TEXT NOT NULL DEFAULT 'student',
                         student_id TEXT NOT NULL DEFAULT '',
                         section TEXT NOT NULL DEFAULT '',
                         profile_completed INTEGER NOT NULL DEFAULT 0,
@@ -131,6 +134,9 @@ class Database:
                     CREATE INDEX IF NOT EXISTS idx_notes_contributor ON notes(contributor_id);
                     """
                 )
+                columns = {row["name"] for row in conn.execute("PRAGMA table_info(students)").fetchall()}
+                if "role" not in columns:
+                    conn.execute("ALTER TABLE students ADD COLUMN role TEXT NOT NULL DEFAULT 'student'")
 
     @contextmanager
     def connect(self) -> Iterator:
@@ -169,6 +175,7 @@ class Database:
             "provider": row["provider"],
             "fullName": row["full_name"],
             "email": row["email"],
+            "role": row["role"],
             "studentId": row["student_id"],
             "section": row["section"],
             "profileCompleted": bool(row["profile_completed"]),
