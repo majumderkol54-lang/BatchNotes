@@ -76,6 +76,24 @@ export interface NoteContribution {
   updatedAt: string;
 }
 
+export interface ModuleDocument {
+  id: string;
+  subjectId: string;
+  subjectCode: string;
+  subjectName: string;
+  moduleNumber: number;
+  moduleTitle: string;
+  contributionCount: number;
+  status: "draft" | "published" | "discarded";
+  fileName: string;
+  downloadUrl: string;
+  generatedBy: string;
+  reviewedBy: string;
+  reviewedAt: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface NoteStats {
   totalNotes: number;
   myContributions: number;
