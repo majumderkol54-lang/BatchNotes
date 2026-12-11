@@ -170,26 +170,19 @@ def create_app(
             "updatedAt": "",
         }
 
-    def _teacher_assignments(user: dict) -> list[dict] | None:
-        """None means assignment data has not yet been loaded; [] means no assignments."""
+    def _teacher_assignments(user: dict) -> list[dict]:
+        """Return only active assignments for this faculty member; no rows means no access."""
         if user.get("role") != "teacher":
-            return None
+            return []
         with db.connect() as conn:
-            total = conn.execute(
-                "SELECT COUNT(*) AS total FROM faculty_assignments WHERE active = TRUE"
-            ).fetchone()
             rows = conn.execute(
                 "SELECT subject_id, section FROM faculty_assignments WHERE faculty_id = ? AND active = TRUE",
                 (user["id"],),
             ).fetchall()
-        if int(total["total"]) == 0:
-            return None
         return [{"subjectId": row["subject_id"], "section": row["section"]} for row in rows]
 
     def _teacher_can_access(user: dict, subject_id: str, section: str = "") -> bool:
         assignments = _teacher_assignments(user)
-        if assignments is None:
-            return True
         return any(
             item["subjectId"].lower() == subject_id.lower()
             and (not item["section"] or item["section"].lower() == section.lower())
@@ -198,14 +191,10 @@ def create_app(
 
     def _teacher_can_access_subject(user: dict, subject_id: str) -> bool:
         assignments = _teacher_assignments(user)
-        if assignments is None:
-            return True
         return any(item["subjectId"].lower() == subject_id.lower() for item in assignments)
 
     def _apply_teacher_scope(user: dict, clauses: list[str], args: list[object]) -> None:
         assignments = _teacher_assignments(user)
-        if assignments is None:
-            return
         if not assignments:
             clauses.append("1 = 0")
             return
@@ -617,13 +606,13 @@ def create_app(
             raise HTTPException(status_code=400, detail=f"Valid moduleNumber is required for {subject['name']}.")
 
         assignments = _teacher_assignments(user)
-        subject_assignments = [item for item in assignments or [] if item["subjectId"].lower() == subject["id"].lower()] if assignments is not None else None
-        if assignments is not None and not subject_assignments:
+        subject_assignments = [item for item in assignments if item["subjectId"].lower() == subject["id"].lower()]
+        if not subject_assignments:
             raise HTTPException(status_code=403, detail="This subject is not assigned to your faculty account.")
 
         query = "SELECT * FROM notes WHERE subject_id = ? AND module_number = ?"
         query_args: list[object] = [subject["id"], module["number"]]
-        if subject_assignments is not None and not any(not item["section"] for item in subject_assignments):
+        if not any(not item["section"] for item in subject_assignments):
             allowed_sections = list(dict.fromkeys(item["section"] for item in subject_assignments if item["section"]))
             if not allowed_sections:
                 raise HTTPException(status_code=403, detail="No sections are assigned to your faculty account for this subject.")
@@ -713,13 +702,12 @@ def create_app(
             clauses.append("status = 'published'")
         else:
             assignments = _teacher_assignments(user)
-            if assignments is not None:
-                assigned_subjects = list(dict.fromkeys(item["subjectId"] for item in assignments))
-                if not assigned_subjects:
-                    clauses.append("1 = 0")
-                else:
-                    clauses.append("subject_id IN (" + ", ".join("?" for _ in assigned_subjects) + ")")
-                    args.extend(assigned_subjects)
+            assigned_subjects = list(dict.fromkeys(item["subjectId"] for item in assignments))
+            if not assigned_subjects:
+                clauses.append("1 = 0")
+            else:
+                clauses.append("subject_id IN (" + ", ".join("?" for _ in assigned_subjects) + ")")
+                args.extend(assigned_subjects)
         if subjectId:
             clauses.append("subject_id = ?")
             args.append(subjectId.strip().lower())
