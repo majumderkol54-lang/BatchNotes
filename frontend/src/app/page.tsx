@@ -3,7 +3,7 @@
 import { motion, useScroll, useSpring } from "motion/react";
 import { Check, Loader2, Moon, Sun } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { AuthCard } from "@/components/AuthCard";
 import { useAuth } from "@/components/AuthContext";
 import { AuthModal } from "@/components/AuthModal";
@@ -44,17 +44,14 @@ export default function LandingPage() {
   const [activeProgrammeIndex, setActiveProgrammeIndex] = useState<number | null>(0);
   const [authModalOpen, setAuthModalOpen] = useState(false);
 
-  const heroSectionRef = useRef<HTMLElement>(null);
+  // Use document-level progress here because the hero section is temporarily
+  // replaced by the auth-loading screen. A target ref would be unmounted while
+  // Motion initializes and can trigger its "target ref is not hydrated" error.
   const { scrollYProgress: pageProgress } = useScroll();
   const smoothPageProgress = useSpring(pageProgress, {
     stiffness: 260,
     damping: 32,
     restDelta: 0.001,
-  });
-
-  const { scrollYProgress: heroScrollProgress } = useScroll({
-    target: heroSectionRef,
-    offset: ["start start", "end start"],
   });
 
   useEffect(() => {
@@ -179,7 +176,6 @@ export default function LandingPage() {
       <main>
         {/* Flagship 3D Architectural Hero */}
         <section
-          ref={heroSectionRef}
           className="mx-auto max-w-7xl px-4 pb-12 pt-8 sm:px-6 sm:pt-12 lg:px-8 lg:pb-16 lg:pt-14"
         >
           {firebaseInitError && (
@@ -271,7 +267,7 @@ export default function LandingPage() {
             <div className="min-w-0">
               <HeroScene
                 activeProgrammeIndex={activeProgrammeIndex}
-                scrollProgress={heroScrollProgress}
+                scrollProgress={pageProgress}
                 className="h-[340px] w-full sm:h-[440px] lg:h-[520px]"
               />
             </div>
