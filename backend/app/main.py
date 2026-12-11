@@ -1,6 +1,7 @@
 from datetime import datetime, timezone
 import asyncio
 import json
+import re
 import secrets
 
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Query, Request, UploadFile
@@ -48,6 +49,22 @@ class ModuleDocumentReviewBody(BaseModel):
 
 def _now_iso() -> str:
     return datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+
+
+def _looks_like_plausible_name(value: str) -> bool:
+    clean = " ".join(value.split())
+    if not 2 <= len(clean) <= 80 or any(char.isdigit() for char in clean):
+        return False
+    letters = "".join(char.lower() for char in clean if char.isalpha())
+    if len(letters) < 2 or len(clean.split()) > 6:
+        return False
+    if len(letters) >= 5 and len(set(letters)) <= 2:
+        return False
+    if re.search(r"(.)\\1{3,}", letters):
+        return False
+    if any(sequence in letters for sequence in ("qwerty", "asdfgh", "zxcvbn", "poiuy", "lkjhg", "mnbvc")):
+        return False
+    return True
 
 
 def create_app(
@@ -206,7 +223,12 @@ def create_app(
     async def put_me(body: ProfileUpdateBody, user: dict = Depends(require_user)) -> dict:
         if user.get("role") != "student":
             raise HTTPException(status_code=403, detail="Faculty accounts do not use student profile registration.")
-        clean_name = body.fullName.strip() or user["fullName"].strip()
+        clean_name = user["fullName"].strip()
+        submitted_name = body.fullName.strip()
+        if submitted_name and submitted_name.casefold() != clean_name.casefold():
+            raise HTTPException(status_code=400, detail="Your name must match the name on your verified Google account.")
+        if not _looks_like_plausible_name(clean_name):
+            raise HTTPException(status_code=400, detail="The Google account name looks incomplete or invalid. Update your Google profile with your real name and try again.")
         clean_id = body.studentId.strip().upper()
         clean_section = body.section.strip()
 
