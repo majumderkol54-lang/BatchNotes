@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { AppShell } from "@/components/AppShell";
 import { TeacherDashboard } from "@/components/TeacherDashboard";
 import { useAuth } from "@/components/AuthContext";
+import { useToast } from "@/components/ToastProvider";
 import { StatusBadge } from "@/components/StatusBadge";
 import { AnimatedHeadline } from "@/components/TypeMotion";
 import { CoverageBarList, PageEnter, StatTile } from "@/components/WorkspaceMotion";
@@ -17,6 +18,7 @@ const SECTION_BAR_TONES = ["primary", "teal", "indigo", "accent", "success"] as 
 
 export default function DashboardPage() {
   const { user } = useAuth();
+  const { showToast } = useToast();
   const [stats, setStats] = useState<NoteStats | null>(null);
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [recent, setRecent] = useState<NoteContribution[]>([]);
@@ -140,7 +142,7 @@ export default function DashboardPage() {
                   </div>
                   <button type="button" onClick={async () => {
                     const result = await downloadModulePdf(document.id, document.fileName);
-                    if (!result.ok) window.alert(result.error || "Could not download the PDF.");
+                    if (!result.ok) showToast(result.error || "Could not download the PDF.", "danger");
                   }} className="shrink-0 rounded-lg bg-primary px-3 py-2 text-xs font-bold text-on-primary">
                     Download PDF
                   </button>
