@@ -4,6 +4,7 @@ import { ArrowRight, BookOpen, CheckCircle2, FileText, Layers, Upload } from "lu
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { AppShell } from "@/components/AppShell";
+import { TeacherDashboard } from "@/components/TeacherDashboard";
 import { useAuth } from "@/components/AuthContext";
 import { StatusBadge } from "@/components/StatusBadge";
 import { AnimatedHeadline } from "@/components/TypeMotion";
@@ -37,6 +38,14 @@ export default function DashboardPage() {
       if (notesRes.ok) setRecent(notesRes.notes.slice(0, 4));
     });
   }, [user]);
+
+  if (user?.role === "teacher") {
+    return (
+      <AppShell title="Faculty Dashboard">
+        <TeacherDashboard />
+      </AppShell>
+    );
+  }
 
   const theorySubjects = subjects.filter((s) => !s.category || s.category === "Theory");
 
