@@ -78,6 +78,7 @@ def create_app(
     fb_verifier = verifier or FirebaseVerifier(cfg.firebase_project_id)
 
     app = FastAPI(title="BatchNotes API", version="2.0.0")
+    app.state.database = db
     app.add_middleware(
         CORSMiddleware,
         allow_origins=list(cfg.cors_origins),
