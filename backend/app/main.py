@@ -196,6 +196,12 @@ def create_app(
             for item in assignments
         )
 
+    def _teacher_can_access_subject(user: dict, subject_id: str) -> bool:
+        assignments = _teacher_assignments(user)
+        if assignments is None:
+            return True
+        return any(item["subjectId"].lower() == subject_id.lower() for item in assignments)
+
     def _apply_teacher_scope(user: dict, clauses: list[str], args: list[object]) -> None:
         assignments = _teacher_assignments(user)
         if assignments is None:
@@ -742,7 +748,7 @@ def create_app(
         now = _now_iso()
         with db.connect() as conn:
             row = conn.execute("SELECT * FROM module_documents WHERE id = ?", (document_id,)).fetchone()
-            if not row or not _teacher_can_access(user, row["subject_id"]):
+            if not row or not _teacher_can_access_subject(user, row["subject_id"]):
                 raise HTTPException(status_code=404, detail="Generated module document not found.")
             conn.execute(
                 "UPDATE module_documents SET status = ?, reviewed_by = ?, reviewed_at = ?, updated_at = ? WHERE id = ?",
