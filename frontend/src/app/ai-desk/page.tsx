@@ -14,6 +14,7 @@ import { AnimatedCategoryTabs, PageEnter } from "@/components/WorkspaceMotion";
 import {
   analyzeNote,
   downloadPdf,
+  downloadModulePdf,
   fetchNoteById,
   fetchNotes,
   fetchSubjects,
@@ -34,7 +35,7 @@ function AiDeskContent() {
   const [selectedId, setSelectedId] = useState("");
   const [selectedNote, setSelectedNote] = useState<NoteContribution | null>(null);
   const [analyzing, setAnalyzing] = useState(false);
-  const [deskTab, setDeskTab] = useState<"inspect" | "synthesize">("inspect");
+  const [deskTab, setDeskTab] = useState<"inspect" | "synthesize">("synthesize");
 
   const [synthBusyKey, setSynthBusyKey] = useState("");
   const [synthOutput, setSynthOutput] = useState<{
@@ -43,6 +44,8 @@ function AiDeskContent() {
     moduleNumber: number;
     mode: string;
     markdown: string;
+    documentId: string;
+    fileName: string;
   } | null>(null);
 
   const refreshAll = useCallback(async () => {
@@ -119,6 +122,8 @@ function AiDeskContent() {
       moduleNumber: res.moduleNumber,
       mode: res.mode,
       markdown: res.synthesizedMarkdown,
+      documentId: res.document.id,
+      fileName: res.document.fileName,
     });
   };
 
@@ -160,14 +165,14 @@ function AiDeskContent() {
               className="font-display text-3xl font-bold text-fg"
             />
             <p className="mt-1 text-sm text-fg-muted">
-              Inspect AI verification outcomes, evidence-backed rectifications, and cross-section module synthesis.
+              Combine the student contributions for a completed module into one faculty-reviewed academic guide.
             </p>
           </div>
           <Link
-            href="/contribute"
-            className="rounded-lg bg-primary px-4 py-2 text-sm font-bold text-on-primary transition-opacity hover:opacity-90"
+            href="/library"
+            className="rounded-lg border border-border bg-surface px-4 py-2 text-sm font-bold text-fg transition-colors hover:bg-sunken"
           >
-            + Add Note to Analyze
+            Review Contributions
           </Link>
         </div>
 
@@ -177,7 +182,6 @@ function AiDeskContent() {
           value={deskTab}
           onChange={setDeskTab}
           options={[
-            { value: "inspect", label: "Side-by-Side Note Inspector", count: notes.length },
             { value: "synthesize", label: "Module Synthesis Map", count: subjects.length },
           ]}
         />
@@ -365,7 +369,7 @@ function AiDeskContent() {
             >
           <h2 className="font-display text-xl font-bold text-fg">Module-Wise Synthesis Map</h2>
           <p className="mt-0.5 text-xs text-fg-muted">
-            Merge contributions across CSE 1–5 per Subject and Module into unified Markdown study guides.
+            Merge all uploaded contributions for a selected subject and module into one unified study document.
           </p>
 
           <div className="mt-4 overflow-x-auto">
@@ -420,12 +424,23 @@ function AiDeskContent() {
             <div className="mt-5 rounded-xl border border-border bg-bg p-4">
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                 <strong className="font-display text-base text-fg">
-                  Module Synthesis ({synthOutput.subjectName}, Module {synthOutput.moduleNumber})
+                  Module Synthesis ({synthOutput.subjectName}, Module {synthOutput.moduleNumber}) · Draft for faculty review
                 </strong>
                 <div className="flex items-center gap-2">
                   <span className="rounded-full border border-indigo/25 bg-indigo-soft px-2.5 py-0.5 font-mono text-xs font-medium text-indigo">
                     {synthOutput.mode}
                   </span>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const result = await downloadModulePdf(synthOutput.documentId, synthOutput.fileName);
+                      if (!result.ok) showToast(result.error || "PDF download failed.", "danger");
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-xs font-bold text-on-primary"
+                  >
+                    <FileDown className="size-3.5" aria-hidden="true" />
+                    Download Final PDF
+                  </button>
                   <button
                     type="button"
                     onClick={() =>
@@ -435,10 +450,9 @@ function AiDeskContent() {
                         "text/markdown;charset=utf-8",
                       )
                     }
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-xs font-bold text-on-primary"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-bg px-3 py-1.5 text-xs font-medium text-fg"
                   >
-                    <FileDown className="size-3.5" aria-hidden="true" />
-                    Download Guide (.md)
+                    Download Source (.md)
                   </button>
                 </div>
               </div>

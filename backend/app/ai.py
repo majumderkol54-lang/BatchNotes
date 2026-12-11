@@ -156,7 +156,7 @@ async def analyze_note_content(settings: Settings, note: dict) -> tuple[dict, st
         return build_heuristic_review(note, combined), None
 
     prompt = (
-        "You are an academic verifier for first-year CSE engineering notes. "
+        "You are an academic verifier for college engineering notes. "
         f"Subject: {note['subjectName']} ({note['subjectCode']}), "
         f"Module {note['moduleNumber']} ({note['moduleTitle']}), Topic: {note['topic']}. "
         "Verify accuracy, rectify errors with explanation, and return ONLY valid JSON with keys: "
@@ -189,6 +189,42 @@ async def analyze_note_content(settings: Settings, note: dict) -> tuple[dict, st
         return build_heuristic_review(note, combined), "Live AI returned invalid JSON; used server heuristic preview instead."
 
 
+def ocr_pdf_bytes(data: bytes, api_key: str, max_pages: int = 30) -> str:
+    """Run the teammate's preprocessing + Gemini OCR components on a scanned PDF."""
+    import cv2
+    import numpy as np
+    import pymupdf
+
+    from .AI_pipeline_batchnotes.PipelineComp.ocr import read_page
+    from .AI_pipeline_batchnotes.PipelineComp.preprocess import clean
+
+    if not api_key:
+        raise RuntimeError("Gemini API key is not configured for scanned-PDF OCR.")
+
+    extracted: list[str] = []
+    with pymupdf.open(stream=data, filetype="pdf") as document:
+        for page_number, page in enumerate(document):
+            if page_number >= max_pages:
+                extracted.append("[OCR stopped at the configured page limit.]")
+                break
+            native_text = (page.get_text("text") or "").strip()
+            if native_text:
+                extracted.append(f"Page {page_number + 1}\n{native_text}")
+                continue
+
+            pixmap = page.get_pixmap(dpi=180, alpha=False)
+            rgb = np.frombuffer(pixmap.samples, dtype=np.uint8).reshape(pixmap.height, pixmap.width, 3)
+            bgr = cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)
+            transcription, diagrams = read_page(clean(bgr), api_key)
+            if transcription.strip():
+                extracted.append(f"Page {page_number + 1}\n{transcription.strip()}")
+            if diagrams:
+                extracted.append(
+                    "Diagram descriptions:\n" + "\n".join(f"- {item}" for item in diagrams)
+                )
+    return "\n\n".join(extracted).strip()
+
+
 async def synthesize_module_notes(settings: Settings, subject: dict, module: dict, notes: list[dict]) -> dict:
     if not notes:
         return {
@@ -206,7 +242,7 @@ async def synthesize_module_notes(settings: Settings, subject: dict, module: dic
     corpus_parts: list[str] = []
     for n in notes:
         text = build_combined_source(n)
-        snippet = text[:1500] if text else ""
+        snippet = text
         corpus_parts.append(
             f"--- Section: {n['contributorSection']} | Topic: {n['topic']} | Status: {n['aiStatus']}\n{snippet}\n"
         )
@@ -219,7 +255,7 @@ async def synthesize_module_notes(settings: Settings, subject: dict, module: dic
         prompt = (
             f"Synthesize a clean, exam-ready, topic-wise Markdown study guide for "
             f"{subject['name']} ({subject['code']}), Module {module['number']}: {module['title']}, "
-            f"merging notes submitted by CSE sections 1–5 below. Rectify any contradictions and cite contributing sections.\n\n{corpus}"
+            f"merging the contributions from the academic sections listed below. Preserve equations and technical meaning, do not invent missing facts, explain contradictions, and cite the contributing section and source topic.\n\n{corpus}"
         )
         text, err, live_mode = await _call_provider(settings, prompt)
         if text and text.strip():

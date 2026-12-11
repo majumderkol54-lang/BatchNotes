@@ -1,5 +1,7 @@
 from datetime import datetime, timezone
+import asyncio
 import json
+import re
 import secrets
 
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Query, Request, UploadFile
@@ -8,11 +10,11 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel
 
-from .ai import analyze_note_content, synthesize_module_notes
+from .ai import ocr_pdf_bytes, synthesize_module_notes
 from .auth import FirebaseVerifier, extract_provider, needs_profile_completion
 from .config import Settings
 from .db import Database
-from .pdf_utils import extract_pdf_text, read_upload_limited, validate_pdf_upload
+from .pdf_utils import extract_pdf_text, read_upload_limited, render_markdown_pdf, validate_pdf_upload
 from .subjects import SECTIONS, STATUS_PENDING, SUBJECTS, SUBJECT_BY_ID, get_module
 from .object_storage import delete_note_pdf, download_filename_header, huggingface_storage_enabled, read_note_pdf, store_note_pdf
 
@@ -41,8 +43,28 @@ class SynthesizeBody(BaseModel):
     moduleNumber: int = 0
 
 
+class ModuleDocumentReviewBody(BaseModel):
+    status: str = ""
+
+
 def _now_iso() -> str:
     return datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+
+
+def _looks_like_plausible_name(value: str) -> bool:
+    clean = " ".join(value.split())
+    if not 2 <= len(clean) <= 80 or any(char.isdigit() for char in clean):
+        return False
+    letters = "".join(char.lower() for char in clean if char.isalpha())
+    if len(letters) < 2 or len(clean.split()) > 6:
+        return False
+    if len(letters) >= 5 and len(set(letters)) <= 2:
+        return False
+    if re.search(r"(.)\1{3,}", letters):
+        return False
+    if any(sequence in letters for sequence in ("qwerty", "asdfgh", "zxcvbn", "poiuy", "lkjhg", "mnbvc")):
+        return False
+    return True
 
 
 def create_app(
@@ -56,6 +78,7 @@ def create_app(
     fb_verifier = verifier or FirebaseVerifier(cfg.firebase_project_id)
 
     app = FastAPI(title="BatchNotes API", version="2.0.0")
+    app.state.database = db
     app.add_middleware(
         CORSMiddleware,
         allow_origins=list(cfg.cors_origins),
@@ -87,29 +110,98 @@ def create_app(
 
         uid = str(claims["sub"]).strip()
         email = str(claims.get("email") or "").strip().lower()
-        name = str(claims.get("name") or "").strip() or (email.split("@")[0] if "@" in email else "Student")
+        name = str(claims.get("name") or "").strip() or (email.split("@")[0] if "@" in email else "College User")
 
+        # A verified college email is the sole source of the student/faculty role.
+        firebase_claims = claims.get("firebase")
+        sign_in_provider = firebase_claims.get("sign_in_provider") if isinstance(firebase_claims, dict) else None
+        if sign_in_provider != "google.com":
+            raise HTTPException(status_code=403, detail="BatchNotes access requires Google sign-in with a verified college account.")
+        if claims.get("email_verified") is not True or "@" not in email:
+            raise HTTPException(status_code=403, detail="Use a verified college Google account to access BatchNotes.")
+        email_domain = email.rsplit("@", 1)[1]
+        if email_domain == cfg.student_email_domain:
+            role = "student"
+        elif email_domain == cfg.teacher_email_domain:
+            role = "teacher"
+        else:
+            raise HTTPException(status_code=403, detail="Only authorised @tint.edu.in student and @tict.edu.in faculty accounts can access BatchNotes.")
+
+        now = _now_iso()
         with db.connect() as conn:
             row = conn.execute("SELECT * FROM students WHERE id = ?", (uid,)).fetchone()
+            if row:
+                conn.execute(
+                    "UPDATE students SET role = ?, full_name = CASE WHEN ? != '' THEN ? ELSE full_name END, email = CASE WHEN ? != '' THEN ? ELSE email END, updated_at = ? WHERE id = ?",
+                    (role, name, name, email, email, now, uid),
+                )
+                row = conn.execute("SELECT * FROM students WHERE id = ?", (uid,)).fetchone()
+            elif role == "teacher":
+                conn.execute(
+                    """
+                    INSERT INTO students (id, provider, full_name, email, role, student_id, section, profile_completed, created_at, updated_at)
+                    VALUES (?, ?, ?, ?, 'teacher', '', '', TRUE, ?, ?)
+                    """,
+                    (uid, extract_provider(claims), name, email, now, now),
+                )
+                row = conn.execute("SELECT * FROM students WHERE id = ?", (uid,)).fetchone()
+
         if row:
-            student = db.student_row_to_dict(row)
-            if not student["email"] and email:
-                student["email"] = email
-            if not student["fullName"] and name:
-                student["fullName"] = name
-            return student
+            account = db.student_row_to_dict(row)
+            account["role"] = role
+            if role == "teacher":
+                account["profileCompleted"] = True
+            if not account["email"] and email:
+                account["email"] = email
+            if not account["fullName"] and name:
+                account["fullName"] = name
+            return account
 
         return {
             "id": uid,
             "provider": extract_provider(claims),
             "fullName": name,
             "email": email,
+            "role": role,
             "studentId": "",
             "section": "",
             "profileCompleted": False,
             "createdAt": "",
             "updatedAt": "",
         }
+
+    def _teacher_assignments(user: dict) -> list[dict]:
+        """Faculty-domain accounts can access every subject and section; no named roster is required."""
+        if user.get("role") != "teacher":
+            return []
+        return [{"subjectId": subject["id"], "section": ""} for subject in SUBJECTS]
+
+    def _teacher_can_access(user: dict, subject_id: str, section: str = "") -> bool:
+        assignments = _teacher_assignments(user)
+        return any(
+            item["subjectId"].lower() == subject_id.lower()
+            and (not item["section"] or item["section"].lower() == section.lower())
+            for item in assignments
+        )
+
+    def _teacher_can_access_subject(user: dict, subject_id: str) -> bool:
+        assignments = _teacher_assignments(user)
+        return any(item["subjectId"].lower() == subject_id.lower() for item in assignments)
+
+    def _apply_teacher_scope(user: dict, clauses: list[str], args: list[object]) -> None:
+        assignments = _teacher_assignments(user)
+        if not assignments:
+            clauses.append("1 = 0")
+            return
+        parts = []
+        for item in assignments:
+            if item["section"]:
+                parts.append("(LOWER(subject_id) = LOWER(?) AND LOWER(contributor_section) = LOWER(?))")
+                args.extend([item["subjectId"], item["section"]])
+            else:
+                parts.append("LOWER(subject_id) = LOWER(?)")
+                args.append(item["subjectId"])
+        clauses.append("(" + " OR ".join(parts) + ")")
 
     @app.get("/")
     async def root() -> dict:
@@ -163,7 +255,14 @@ def create_app(
 
     @app.put("/api/v1/auth/me")
     async def put_me(body: ProfileUpdateBody, user: dict = Depends(require_user)) -> dict:
-        clean_name = body.fullName.strip() or user["fullName"].strip()
+        if user.get("role") != "student":
+            raise HTTPException(status_code=403, detail="Faculty accounts do not use student profile registration.")
+        clean_name = user["fullName"].strip()
+        submitted_name = body.fullName.strip()
+        if submitted_name and submitted_name.casefold() != clean_name.casefold():
+            raise HTTPException(status_code=400, detail="Your name must match the name on your verified Google account.")
+        if not _looks_like_plausible_name(clean_name):
+            raise HTTPException(status_code=400, detail="The Google account name looks incomplete or invalid. Update your Google profile with your real name and try again.")
         clean_id = body.studentId.strip().upper()
         clean_section = body.section.strip()
 
@@ -181,8 +280,8 @@ def create_app(
                 created_at = existing["created_at"] if existing else now
                 conn.execute(
                     """
-                    INSERT INTO students (id, provider, full_name, email, student_id, section, profile_completed, created_at, updated_at)
-                    VALUES (?, ?, ?, ?, ?, ?, TRUE, ?, ?)
+                    INSERT INTO students (id, provider, full_name, email, role, student_id, section, profile_completed, created_at, updated_at)
+                    VALUES (?, ?, ?, ?, 'student', ?, ?, TRUE, ?, ?)
                     ON CONFLICT(id) DO UPDATE SET
                         full_name = excluded.full_name,
                         email = CASE WHEN excluded.email != '' THEN excluded.email ELSE students.email END,
@@ -212,10 +311,12 @@ def create_app(
         module: int = Query(default=0),
         aiStatus: str | None = None,
         contributorId: str | None = None,
-        _user: dict = Depends(require_user),
+        user: dict = Depends(require_user),
     ) -> dict:
         clauses: list[str] = []
         args: list[object] = []
+        if user.get("role") == "teacher":
+            _apply_teacher_scope(user, clauses, args)
 
         if subjectId and subjectId.strip():
             clauses.append("LOWER(subject_id) = LOWER(?)")
@@ -274,6 +375,8 @@ def create_app(
         file: UploadFile = File(...),
         user: dict = Depends(require_user),
     ) -> dict:
+        if user.get("role") != "student":
+            raise HTTPException(status_code=403, detail="Only student accounts can upload contributions.")
         if needs_profile_completion(user):
             raise HTTPException(status_code=400, detail="Complete your student profile before uploading notes.")
 
@@ -291,9 +394,12 @@ def create_app(
         clean_topic = topic.strip()
         if len(clean_topic) < 3:
             raise HTTPException(status_code=400, detail="Please enter a topic title (at least 3 characters).")
-        clean_section = section.strip() or user["section"]
+        requested_section = section.strip()
+        if requested_section and requested_section != user["section"]:
+            raise HTTPException(status_code=403, detail="You can upload contributions only under your registered section.")
+        clean_section = user["section"]
         if clean_section not in SECTIONS:
-            raise HTTPException(status_code=400, detail="Please select a valid section (CSE 1 to CSE 5).")
+            raise HTTPException(status_code=400, detail="Your registered section is not valid. Contact the college support team.")
 
         raw_bytes = await read_upload_limited(file, cfg.max_upload_bytes)
         if raw_bytes is None:
@@ -367,10 +473,10 @@ def create_app(
         return {"ok": True, "note": db.note_row_to_dict(row, include_extracted_text=True)}
 
     @app.get("/api/v1/notes/{note_id}")
-    async def get_note(note_id: str, _user: dict = Depends(require_user)) -> dict:
+    async def get_note(note_id: str, user: dict = Depends(require_user)) -> dict:
         with db.connect() as conn:
             row = conn.execute("SELECT * FROM notes WHERE id = ?", (note_id,)).fetchone()
-        if not row:
+        if not row or (user.get("role") == "teacher" and not _teacher_can_access(user, row["subject_id"], row["contributor_section"])):
             raise HTTPException(status_code=404, detail="Contribution not found.")
         return {"ok": True, "note": db.note_row_to_dict(row, include_extracted_text=True)}
 
@@ -398,8 +504,10 @@ def create_app(
                 raise HTTPException(status_code=400, detail="Please enter a topic title (at least 3 characters).")
 
             next_section = (body.section if body.section is not None else row["contributor_section"]).strip()
+            if next_section != user["section"]:
+                raise HTTPException(status_code=403, detail="A contribution must remain associated with your registered section.")
             if next_section not in SECTIONS:
-                raise HTTPException(status_code=400, detail="Please select a valid section (CSE 1 to CSE 5).")
+                raise HTTPException(status_code=400, detail="Your registered section is not valid. Contact the college support team.")
 
             next_desc = (body.description if body.description is not None else row["description"]).strip()
             next_source = (body.sourceText if body.sourceText is not None else row["source_text"]).strip()
@@ -435,11 +543,11 @@ def create_app(
     async def download_note(
         note_id: str,
         inline: bool = Query(default=False),
-        _user: dict = Depends(require_user),
+        user: dict = Depends(require_user),
     ) -> Response:
         with db.connect() as conn:
-            row = conn.execute("SELECT file_name, storage_rel_path FROM notes WHERE id = ?", (note_id,)).fetchone()
-        if not row:
+            row = conn.execute("SELECT file_name, storage_rel_path, subject_id, contributor_section FROM notes WHERE id = ?", (note_id,)).fetchone()
+        if not row or (user.get("role") == "teacher" and not _teacher_can_access(user, row["subject_id"], row["contributor_section"])):
             raise HTTPException(status_code=404, detail="PDF file not found on server.")
         try:
             pdf_bytes = read_note_pdf(cfg, row["storage_rel_path"])
@@ -476,38 +584,15 @@ def create_app(
 
     @app.post("/api/v1/ai/analyze")
     async def analyze_note(body: AnalyzeBody, _user: dict = Depends(require_user)) -> dict:
-        note_id = body.noteId.strip()
-        if not note_id:
-            raise HTTPException(status_code=400, detail="noteId is required.")
-        with db.connect() as conn:
-            row = conn.execute("SELECT * FROM notes WHERE id = ?", (note_id,)).fetchone()
-        if not row:
-            raise HTTPException(status_code=404, detail="Contribution not found.")
-
-        note = db.note_row_to_dict(row, include_extracted_text=True)
-        review, warning = await analyze_note_content(cfg, note)
-        now = _now_iso()
-
-        with db.connect() as conn:
-            cur = conn.execute(
-                "UPDATE notes SET ai_status = ?, ai_review_json = ?, updated_at = ? WHERE id = ?",
-                (review["outcome"], json.dumps(review), now, note_id),
-            )
-            if cur.rowcount == 0:
-                raise HTTPException(status_code=404, detail="Contribution not found.")
-            updated_row = conn.execute("SELECT * FROM notes WHERE id = ?", (note_id,)).fetchone()
-
-        res = {
-            "ok": True,
-            "note": db.note_row_to_dict(updated_row, include_extracted_text=True),
-            "liveAiConfigured": cfg.has_live_ai_key,
-        }
-        if warning:
-            res["warning"] = warning
-        return res
+        raise HTTPException(
+            status_code=410,
+            detail="Individual-file AI analysis is retired. BatchNotes processes contributions together at module level.",
+        )
 
     @app.post("/api/v1/ai/synthesize")
-    async def synthesize(body: SynthesizeBody, _user: dict = Depends(require_user)) -> dict:
+    async def synthesize(body: SynthesizeBody, user: dict = Depends(require_user)) -> dict:
+        if user.get("role") != "teacher":
+            raise HTTPException(status_code=403, detail="Only faculty accounts can start module-level synthesis.")
         subject = SUBJECT_BY_ID.get(body.subjectId.strip().lower())
         if not subject:
             raise HTTPException(status_code=400, detail="Valid subjectId is required.")
@@ -515,14 +600,165 @@ def create_app(
         if not module:
             raise HTTPException(status_code=400, detail=f"Valid moduleNumber is required for {subject['name']}.")
 
+        assignments = _teacher_assignments(user)
+        subject_assignments = [item for item in assignments if item["subjectId"].lower() == subject["id"].lower()]
+        if not subject_assignments:
+            raise HTTPException(status_code=403, detail="Faculty accounts can access all subjects.")
+
+        query = "SELECT * FROM notes WHERE subject_id = ? AND module_number = ?"
+        query_args: list[object] = [subject["id"], module["number"]]
+        if not any(not item["section"] for item in subject_assignments):
+            allowed_sections = list(dict.fromkeys(item["section"] for item in subject_assignments if item["section"]))
+            if not allowed_sections:
+                raise HTTPException(status_code=403, detail="Faculty accounts can access all sections.")
+            query += " AND contributor_section IN (" + ", ".join("?" for _ in allowed_sections) + ")"
+            query_args.extend(allowed_sections)
+        query += " ORDER BY created_at DESC"
         with db.connect() as conn:
-            rows = conn.execute(
-                "SELECT * FROM notes WHERE subject_id = ? AND module_number = ? ORDER BY created_at DESC",
-                (subject["id"], module["number"]),
-            ).fetchall()
-        matching = [db.note_row_to_dict(r, include_extracted_text=True) for r in rows]
+            rows = conn.execute(query, query_args).fetchall()
+        if not rows:
+            raise HTTPException(status_code=400, detail="There are no student contributions for this module yet.")
+
+        matching = []
+        ocr_warnings = []
+        for source_row in rows:
+            note = db.note_row_to_dict(source_row, include_extracted_text=True)
+            if cfg.gemini_api_key:
+                try:
+                    original_pdf = await asyncio.to_thread(read_note_pdf, cfg, source_row["storage_rel_path"])
+                    if original_pdf:
+                        ocr_text = await asyncio.to_thread(ocr_pdf_bytes, original_pdf, cfg.gemini_api_key)
+                        if ocr_text:
+                            note["extractedPdfText"] = ocr_text
+                            with db.connect() as conn:
+                                conn.execute(
+                                    "UPDATE notes SET extracted_pdf_text = ?, updated_at = ? WHERE id = ?",
+                                    (ocr_text, _now_iso(), note["id"]),
+                                )
+                except Exception as exc:
+                    ocr_warnings.append(f"OCR could not process {note['fileName']} ({type(exc).__name__}).")
+            elif not note.get("extractedPdfText", "").strip():
+                ocr_warnings.append(f"{note['fileName']} appears to need OCR, but GEMINI_API_KEY is not configured.")
+            matching.append(note)
+
         result = await synthesize_module_notes(cfg, subject, module, matching)
-        return {"ok": True, **result}
+        pdf_bytes = await asyncio.to_thread(render_markdown_pdf, result["synthesizedMarkdown"])
+        document_id = f"module_{int(datetime.now(timezone.utc).timestamp() * 1000)}_{secrets.token_hex(3)}"
+        file_name = f"{subject['id']}-module-{module['number']}-synthesized-notes.pdf"
+        storage_path = await asyncio.to_thread(
+            store_note_pdf, cfg, subject["id"], module["number"], "faculty-generated", document_id, file_name, pdf_bytes
+        )
+        now = _now_iso()
+        try:
+            with db.connect() as conn:
+                conn.execute(
+                    """
+                    INSERT INTO module_documents (
+                        id, subject_id, subject_code, subject_name, module_number, module_title,
+                        contribution_count, status, file_name, storage_rel_path, synthesized_markdown,
+                        generated_by, reviewed_by, reviewed_at, created_at, updated_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, 'draft', ?, ?, ?, ?, '', '', ?, ?)
+                    """,
+                    (
+                        document_id, subject["id"], subject["code"], subject["name"], module["number"],
+                        module["title"], len(matching), file_name, storage_path,
+                        result["synthesizedMarkdown"], user["id"], now, now,
+                    ),
+                )
+                document_row = conn.execute(
+                    "SELECT * FROM module_documents WHERE id = ?", (document_id,)
+                ).fetchone()
+        except Exception:
+            try:
+                delete_note_pdf(cfg, storage_path)
+            except Exception:
+                pass
+            raise
+
+        warnings = [item for item in [result.get("warning"), *ocr_warnings] if item]
+        response = {
+            **result,
+            "document": db.module_document_row_to_dict(document_row),
+            "pdfDownloadUrl": f"/api/v1/module-documents/{document_id}/download",
+        }
+        if warnings:
+            response["warning"] = " ".join(warnings)
+        return {"ok": True, **response}
+
+    @app.get("/api/v1/module-documents")
+    async def list_module_documents(
+        subjectId: str | None = None,
+        moduleNumber: int = Query(default=0),
+        user: dict = Depends(require_user),
+    ) -> dict:
+        clauses = []
+        args: list[object] = []
+        if user.get("role") != "teacher":
+            clauses.append("status = 'published'")
+        else:
+            assignments = _teacher_assignments(user)
+            assigned_subjects = list(dict.fromkeys(item["subjectId"] for item in assignments))
+            if not assigned_subjects:
+                clauses.append("1 = 0")
+            else:
+                clauses.append("subject_id IN (" + ", ".join("?" for _ in assigned_subjects) + ")")
+                args.extend(assigned_subjects)
+        if subjectId:
+            clauses.append("subject_id = ?")
+            args.append(subjectId.strip().lower())
+        if moduleNumber > 0:
+            clauses.append("module_number = ?")
+            args.append(moduleNumber)
+        sql = "SELECT * FROM module_documents"
+        if clauses:
+            sql += " WHERE " + " AND ".join(clauses)
+        sql += " ORDER BY updated_at DESC"
+        with db.connect() as conn:
+            rows = conn.execute(sql, args).fetchall()
+        return {"ok": True, "documents": [db.module_document_row_to_dict(row) for row in rows]}
+
+    @app.patch("/api/v1/module-documents/{document_id}")
+    async def review_module_document(
+        document_id: str,
+        body: ModuleDocumentReviewBody,
+        user: dict = Depends(require_user),
+    ) -> dict:
+        if user.get("role") != "teacher":
+            raise HTTPException(status_code=403, detail="Only faculty accounts can publish or discard generated module notes.")
+        status = body.status.strip().lower()
+        if status not in {"published", "discarded"}:
+            raise HTTPException(status_code=400, detail="Status must be either 'published' or 'discarded'.")
+        now = _now_iso()
+        with db.connect() as conn:
+            row = conn.execute("SELECT * FROM module_documents WHERE id = ?", (document_id,)).fetchone()
+            if not row or not _teacher_can_access_subject(user, row["subject_id"]):
+                raise HTTPException(status_code=404, detail="Generated module document not found.")
+            conn.execute(
+                "UPDATE module_documents SET status = ?, reviewed_by = ?, reviewed_at = ?, updated_at = ? WHERE id = ?",
+                (status, user["id"], now, now, document_id),
+            )
+            updated = conn.execute("SELECT * FROM module_documents WHERE id = ?", (document_id,)).fetchone()
+        return {"ok": True, "document": db.module_document_row_to_dict(updated)}
+
+    @app.get("/api/v1/module-documents/{document_id}/download")
+    async def download_module_document(document_id: str, user: dict = Depends(require_user)) -> Response:
+        with db.connect() as conn:
+            row = conn.execute("SELECT * FROM module_documents WHERE id = ?", (document_id,)).fetchone()
+        if not row or (user.get("role") == "teacher" and not _teacher_can_access(user, row["subject_id"])):
+            raise HTTPException(status_code=404, detail="Generated module document not found.")
+        if user.get("role") != "teacher" and row["status"] != "published":
+            raise HTTPException(status_code=404, detail="Published module document not found.")
+        try:
+            pdf_bytes = await asyncio.to_thread(read_note_pdf, cfg, row["storage_rel_path"])
+        except Exception:
+            raise HTTPException(status_code=502, detail="Generated PDF storage is temporarily unavailable.")
+        if pdf_bytes is None:
+            raise HTTPException(status_code=404, detail="Generated PDF file not found in storage.")
+        return Response(
+            content=pdf_bytes,
+            media_type="application/pdf",
+            headers={"Content-Disposition": download_filename_header(row["file_name"])},
+        )
 
     return app
 

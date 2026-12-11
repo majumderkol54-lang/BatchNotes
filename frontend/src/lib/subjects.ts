@@ -1,4 +1,6 @@
-export const SECTIONS = ["CSE 1", "CSE 2", "CSE 3", "CSE 4", "CSE 5"] as const;
+export const PROGRAMMES = ["CSE", "CSE+AIML", "IT", "ECE", "CE", "ME", "EE", "CSE+IoT", "CSE+DS", "CSE+CSBS"] as const;
+
+export const SECTIONS = ["CSE 1", "CSE 2", "CSE 3", "CSE 4", "CSE 5", "CSE+AIML 1", "CSE+AIML 2", "IT 1", "IT 2", "ECE", "CE", "ME", "EE", "CSE+IoT", "CSE+DS", "CSE+CSBS"] as const;
 
 export const AI_STATUSES = {
   PENDING: "Pending AI Analysis",
@@ -28,6 +30,7 @@ export interface Subject {
 export interface StudentProfile {
   id: string;
   provider: string;
+  role: "student" | "teacher";
   fullName: string;
   email: string;
   studentId: string;
@@ -71,6 +74,24 @@ export interface NoteContribution {
   contributorSection: string;
   aiStatus: AiStatus;
   aiReview: AiReview | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ModuleDocument {
+  id: string;
+  subjectId: string;
+  subjectCode: string;
+  subjectName: string;
+  moduleNumber: number;
+  moduleTitle: string;
+  contributionCount: number;
+  status: "draft" | "published" | "discarded";
+  fileName: string;
+  downloadUrl: string;
+  generatedBy: string;
+  reviewedBy: string;
+  reviewedAt: string;
   createdAt: string;
   updatedAt: string;
 }

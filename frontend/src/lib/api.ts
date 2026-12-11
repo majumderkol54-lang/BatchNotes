@@ -1,6 +1,7 @@
 import { auth } from "./firebase";
 import {
   MAKAUT_2026_FALLBACK,
+  type ModuleDocument,
   type NoteContribution,
   type NoteStats,
   type StudentProfile,
@@ -526,6 +527,24 @@ export async function analyzeNote(noteId: string) {
   return res;
 }
 
+export async function fetchModuleDocuments(): Promise<ApiResponse<{ documents: ModuleDocument[] }>> {
+  return apiRequest<{ documents: ModuleDocument[] }>("/module-documents");
+}
+
+export async function updateModuleDocumentStatus(documentId: string, status: "published" | "discarded") {
+  return apiRequest<{ document: ModuleDocument }>(`/module-documents/${encodeURIComponent(documentId)}`, {
+    method: "PATCH",
+    body: JSON.stringify({ status }),
+  });
+}
+
+export async function downloadModulePdf(documentId: string, fileName: string): Promise<{ ok: boolean; error?: string }> {
+  const res = await fetchAuthorizedBlob(`/module-documents/${encodeURIComponent(documentId)}/download`);
+  if (!res.ok) return res;
+  downloadBlob(res.blob, fileName || "batchnotes-module-notes.pdf");
+  return { ok: true };
+}
+
 export async function synthesizeModule(subjectId: string, moduleNumber: number) {
   return apiRequest<{
     subjectId: string;
@@ -535,6 +554,8 @@ export async function synthesizeModule(subjectId: string, moduleNumber: number) 
     contributionCount: number;
     mode: string;
     synthesizedMarkdown: string;
+    document: ModuleDocument;
+    pdfDownloadUrl: string;
     warning?: string;
   }>("/ai/synthesize", {
     method: "POST",

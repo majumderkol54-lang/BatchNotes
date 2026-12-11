@@ -1,4 +1,4 @@
-SECTIONS = ("CSE 1", "CSE 2", "CSE 3", "CSE 4", "CSE 5")
+SECTIONS = ("CSE 1", "CSE 2", "CSE 3", "CSE 4", "CSE 5", "CSE+AIML 1", "CSE+AIML 2", "IT 1", "IT 2", "ECE", "CE", "ME", "EE", "CSE+IoT", "CSE+DS", "CSE+CSBS")
 
 STATUS_PENDING = "Pending AI Analysis"
 STATUS_VERIFIED = "Verified"

@@ -22,6 +22,8 @@ class Settings:
     hf_s3_access_key: str = ""
     hf_s3_secret_key: str = ""
     database_url: str = ""
+    student_email_domain: str = "tint.edu.in"
+    teacher_email_domain: str = "tict.edu.in"
 
     @property
     def has_live_ai_key(self) -> bool:
@@ -58,4 +60,6 @@ class Settings:
             hf_s3_access_key=os.getenv("HF_S3_ACCESS_KEY", "").strip(),
             hf_s3_secret_key=os.getenv("HF_S3_SECRET_KEY", "").strip(),
             database_url=os.getenv("DATABASE_URL", "").strip(),
+            student_email_domain=os.getenv("STUDENT_EMAIL_DOMAIN", "tint.edu.in").strip().lower().lstrip("@"),
+            teacher_email_domain=os.getenv("TEACHER_EMAIL_DOMAIN", "tict.edu.in").strip().lower().lstrip("@"),
         )

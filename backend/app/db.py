@@ -47,6 +47,7 @@ class Database:
                     provider TEXT NOT NULL,
                     full_name TEXT NOT NULL,
                     email TEXT NOT NULL,
+                        role TEXT NOT NULL DEFAULT 'student',
                     student_id TEXT NOT NULL DEFAULT '',
                     section TEXT NOT NULL DEFAULT '',
                     profile_completed BOOLEAN NOT NULL DEFAULT FALSE,
@@ -55,6 +56,7 @@ class Database:
                 )""",
                 """CREATE UNIQUE INDEX IF NOT EXISTS idx_students_student_id
                     ON students(student_id) WHERE student_id != ''""",
+                "ALTER TABLE students ADD COLUMN IF NOT EXISTS role TEXT NOT NULL DEFAULT 'student'",
                 """CREATE TABLE IF NOT EXISTS notes (
                     id TEXT PRIMARY KEY,
                     subject_id TEXT NOT NULL,
@@ -79,6 +81,35 @@ class Database:
                     created_at TEXT NOT NULL,
                     updated_at TEXT NOT NULL
                 )""",
+                """CREATE TABLE IF NOT EXISTS module_documents (
+                    id TEXT PRIMARY KEY,
+                    subject_id TEXT NOT NULL,
+                    subject_code TEXT NOT NULL,
+                    subject_name TEXT NOT NULL,
+                    module_number INTEGER NOT NULL,
+                    module_title TEXT NOT NULL,
+                    contribution_count INTEGER NOT NULL,
+                    status TEXT NOT NULL DEFAULT 'draft',
+                    file_name TEXT NOT NULL,
+                    storage_rel_path TEXT NOT NULL,
+                    synthesized_markdown TEXT NOT NULL,
+                    generated_by TEXT NOT NULL,
+                    reviewed_by TEXT NOT NULL DEFAULT '',
+                    reviewed_at TEXT NOT NULL DEFAULT '',
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL
+                )""",
+                "CREATE INDEX IF NOT EXISTS idx_module_documents_module ON module_documents(subject_id, module_number)",
+                """CREATE TABLE IF NOT EXISTS faculty_assignments (
+                    id TEXT PRIMARY KEY,
+                    faculty_id TEXT NOT NULL,
+                    subject_id TEXT NOT NULL,
+                    section TEXT NOT NULL DEFAULT '',
+                    active BOOLEAN NOT NULL DEFAULT TRUE,
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL
+                )""",
+                "CREATE INDEX IF NOT EXISTS idx_faculty_assignments_faculty ON faculty_assignments(faculty_id, active)",
                 "CREATE INDEX IF NOT EXISTS idx_notes_subject_mod ON notes(subject_id, module_number)",
                 "CREATE INDEX IF NOT EXISTS idx_notes_contributor ON notes(contributor_id)",
             )
@@ -94,6 +125,7 @@ class Database:
                         provider TEXT NOT NULL,
                         full_name TEXT NOT NULL,
                         email TEXT NOT NULL,
+                    role TEXT NOT NULL DEFAULT 'student',
                         student_id TEXT NOT NULL DEFAULT '',
                         section TEXT NOT NULL DEFAULT '',
                         profile_completed INTEGER NOT NULL DEFAULT 0,
@@ -127,10 +159,44 @@ class Database:
                         created_at TEXT NOT NULL,
                         updated_at TEXT NOT NULL
                     );
+
+                    CREATE TABLE IF NOT EXISTS module_documents (
+                        id TEXT PRIMARY KEY,
+                        subject_id TEXT NOT NULL,
+                        subject_code TEXT NOT NULL,
+                        subject_name TEXT NOT NULL,
+                        module_number INTEGER NOT NULL,
+                        module_title TEXT NOT NULL,
+                        contribution_count INTEGER NOT NULL,
+                        status TEXT NOT NULL DEFAULT 'draft',
+                        file_name TEXT NOT NULL,
+                        storage_rel_path TEXT NOT NULL,
+                        synthesized_markdown TEXT NOT NULL,
+                        generated_by TEXT NOT NULL,
+                        reviewed_by TEXT NOT NULL DEFAULT '',
+                        reviewed_at TEXT NOT NULL DEFAULT '',
+                        created_at TEXT NOT NULL,
+                        updated_at TEXT NOT NULL
+                    );
+                    CREATE INDEX IF NOT EXISTS idx_module_documents_module ON module_documents(subject_id, module_number);
+
+                    CREATE TABLE IF NOT EXISTS faculty_assignments (
+                        id TEXT PRIMARY KEY,
+                        faculty_id TEXT NOT NULL,
+                        subject_id TEXT NOT NULL,
+                        section TEXT NOT NULL DEFAULT '',
+                        active INTEGER NOT NULL DEFAULT 1,
+                        created_at TEXT NOT NULL,
+                        updated_at TEXT NOT NULL
+                    );
+                    CREATE INDEX IF NOT EXISTS idx_faculty_assignments_faculty ON faculty_assignments(faculty_id, active);
                     CREATE INDEX IF NOT EXISTS idx_notes_subject_mod ON notes(subject_id, module_number);
                     CREATE INDEX IF NOT EXISTS idx_notes_contributor ON notes(contributor_id);
                     """
                 )
+                columns = {row["name"] for row in conn.execute("PRAGMA table_info(students)").fetchall()}
+                if "role" not in columns:
+                    conn.execute("ALTER TABLE students ADD COLUMN role TEXT NOT NULL DEFAULT 'student'")
 
     @contextmanager
     def connect(self) -> Iterator:
@@ -169,9 +235,30 @@ class Database:
             "provider": row["provider"],
             "fullName": row["full_name"],
             "email": row["email"],
+            "role": row["role"],
             "studentId": row["student_id"],
             "section": row["section"],
             "profileCompleted": bool(row["profile_completed"]),
+            "createdAt": row["created_at"],
+            "updatedAt": row["updated_at"],
+        }
+
+    @staticmethod
+    def module_document_row_to_dict(row) -> dict:
+        return {
+            "id": row["id"],
+            "subjectId": row["subject_id"],
+            "subjectCode": row["subject_code"],
+            "subjectName": row["subject_name"],
+            "moduleNumber": row["module_number"],
+            "moduleTitle": row["module_title"],
+            "contributionCount": row["contribution_count"],
+            "status": row["status"],
+            "fileName": row["file_name"],
+            "downloadUrl": f"/api/v1/module-documents/{row['id']}/download",
+            "generatedBy": row["generated_by"],
+            "reviewedBy": row["reviewed_by"],
+            "reviewedAt": row["reviewed_at"],
             "createdAt": row["created_at"],
             "updatedAt": row["updated_at"],
         }

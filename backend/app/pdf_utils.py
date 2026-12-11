@@ -1,5 +1,6 @@
 from pathlib import Path
 import re
+import textwrap
 
 import pymupdf
 
@@ -94,3 +95,43 @@ def resolve_pdf(uploads_dir: Path, storage_rel_path: str) -> Path | None:
     if not target.is_relative_to(uploads_resolved) or not target.is_file():
         return None
     return target
+
+
+
+def render_markdown_pdf(markdown: str) -> bytes:
+    """Render a readable, paginated PDF from the module synthesis Markdown."""
+    document = pymupdf.open()
+    page = document.new_page(width=595, height=842)
+    y = 58.0
+    left = 52.0
+    bottom = 790.0
+
+    for raw_line in (markdown or "").splitlines():
+        line = raw_line.strip()
+        if not line:
+            y += 8
+            continue
+
+        level = len(line) - len(line.lstrip("#"))
+        if level:
+            line = line[level:].strip()
+            font_size = 16 if level == 1 else 13 if level == 2 else 11
+            font_name = "hebo"
+            y += 5
+        else:
+            font_size = 9.5
+            font_name = "helv"
+
+        line = line.replace("**", "").replace("__", "").replace("`", "")
+        line = line.replace("  ", " ")
+        wrapped = textwrap.wrap(line, width=94, break_long_words=False, break_on_hyphens=False) or [""]
+        for part in wrapped:
+            if y > bottom:
+                page = document.new_page(width=595, height=842)
+                y = 58.0
+            page.insert_text((left, y), part, fontname=font_name, fontsize=font_size)
+            y += font_size * 1.55
+
+    output = document.tobytes(deflate=True, garbage=3)
+    document.close()
+    return output
