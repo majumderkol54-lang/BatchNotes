@@ -12,7 +12,7 @@ def _nlp():
 
 def extract(lines, embedder):
     #lines -> title+ summary +keywords
-    text = "/n".join(lines)
+    text = "\n".join(lines)
     title = lines[0]
     doc = _nlp()(text)
     summary =" ".join(s.text for s in doc._.textrank.summary(limit_sentences=3)) or text[:300]
