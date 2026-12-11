@@ -100,6 +100,16 @@ class Database:
                     updated_at TEXT NOT NULL
                 )""",
                 "CREATE INDEX IF NOT EXISTS idx_module_documents_module ON module_documents(subject_id, module_number)",
+                """CREATE TABLE IF NOT EXISTS faculty_assignments (
+                    id TEXT PRIMARY KEY,
+                    faculty_id TEXT NOT NULL,
+                    subject_id TEXT NOT NULL,
+                    section TEXT NOT NULL DEFAULT '',
+                    active BOOLEAN NOT NULL DEFAULT TRUE,
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL
+                )""",
+                "CREATE INDEX IF NOT EXISTS idx_faculty_assignments_faculty ON faculty_assignments(faculty_id, active)",
                 "CREATE INDEX IF NOT EXISTS idx_notes_subject_mod ON notes(subject_id, module_number)",
                 "CREATE INDEX IF NOT EXISTS idx_notes_contributor ON notes(contributor_id)",
             )
@@ -169,6 +179,17 @@ class Database:
                         updated_at TEXT NOT NULL
                     );
                     CREATE INDEX IF NOT EXISTS idx_module_documents_module ON module_documents(subject_id, module_number);
+
+                    CREATE TABLE IF NOT EXISTS faculty_assignments (
+                        id TEXT PRIMARY KEY,
+                        faculty_id TEXT NOT NULL,
+                        subject_id TEXT NOT NULL,
+                        section TEXT NOT NULL DEFAULT '',
+                        active INTEGER NOT NULL DEFAULT 1,
+                        created_at TEXT NOT NULL,
+                        updated_at TEXT NOT NULL
+                    );
+                    CREATE INDEX IF NOT EXISTS idx_faculty_assignments_faculty ON faculty_assignments(faculty_id, active);
                     CREATE INDEX IF NOT EXISTS idx_notes_subject_mod ON notes(subject_id, module_number);
                     CREATE INDEX IF NOT EXISTS idx_notes_contributor ON notes(contributor_id);
                     """
