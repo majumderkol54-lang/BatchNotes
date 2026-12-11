@@ -2,25 +2,34 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { BookOpen, FileText, Layers, Sparkles } from "lucide-react";
+import { BookOpen, Download, FileText, Layers, Sparkles } from "lucide-react";
 import { useAuth } from "@/components/AuthContext";
 import { StatusBadge } from "@/components/StatusBadge";
-import { fetchNotes, fetchSubjects } from "@/lib/api";
-import type { NoteContribution, Subject } from "@/lib/subjects";
+import { downloadModulePdf, fetchModuleDocuments, fetchNotes, fetchSubjects, updateModuleDocumentStatus } from "@/lib/api";
+import type { ModuleDocument, NoteContribution, Subject } from "@/lib/subjects";
 import { formatDate } from "@/lib/utils";
+import { useToast } from "@/components/ToastProvider";
 
 export function TeacherDashboard() {
   const { user } = useAuth();
+  const { showToast } = useToast();
   const [notes, setNotes] = useState<NoteContribution[]>([]);
+  const [documents, setDocuments] = useState<ModuleDocument[]>([]);
+  const [busyDocumentId, setBusyDocumentId] = useState("");
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     let active = true;
-    Promise.all([fetchNotes({}, { forceRefresh: true, userId: user?.id }), fetchSubjects()])
-      .then(([noteResult, subjectList]) => {
+    Promise.all([
+      fetchNotes({}, { forceRefresh: true, userId: user?.id }),
+      fetchSubjects(),
+      fetchModuleDocuments(),
+    ])
+      .then(([noteResult, subjectList, documentResult]) => {
         if (!active) return;
         if (noteResult.ok) setNotes(noteResult.notes);
+        if (documentResult.ok) setDocuments(documentResult.documents);
         setSubjects(subjectList);
       })
       .finally(() => {
@@ -45,6 +54,18 @@ export function TeacherDashboard() {
   ), [subjects, notes]);
 
   const pendingCount = notes.filter((note) => note.aiStatus === "Pending AI Analysis").length;
+
+  const handleDocumentStatus = async (document: ModuleDocument, status: "published" | "discarded") => {
+    setBusyDocumentId(document.id);
+    const result = await updateModuleDocumentStatus(document.id, status);
+    setBusyDocumentId("");
+    if (!result.ok) {
+      showToast(result.error, "danger");
+      return;
+    }
+    setDocuments((current) => current.map((item) => item.id === document.id ? result.document : item));
+    showToast(status === "published" ? "Module PDF published to the student library." : "Generated module PDF discarded from publication.", "success");
+  };
 
   return (
     <div className="space-y-7">
@@ -100,6 +121,42 @@ export function TeacherDashboard() {
             )}
           </div>
         )}
+      </section>
+
+      <section className="overflow-hidden rounded-xl border border-border bg-surface">
+        <div className="border-b border-border px-5 py-4">
+          <h2 className="font-display text-xl font-bold text-fg">Generated module PDFs</h2>
+          <p className="mt-1 text-xs text-fg-muted">Review a draft, publish it for students, or discard it. Original student uploads remain untouched.</p>
+        </div>
+        {documents.length === 0 ? (
+          <p className="p-5 text-sm text-fg-muted">No module PDFs have been generated yet. Start synthesis when the module contributions are complete.</p>
+        ) : documents.map((document) => (
+          <div key={document.id} className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-5 py-4 last:border-0">
+            <div className="min-w-0">
+              <p className="font-semibold text-fg">{document.subjectName} · Module {document.moduleNumber}</p>
+              <p className="mt-0.5 text-xs text-fg-muted">{document.moduleTitle} · {document.contributionCount} contribution(s)</p>
+              <p className="mt-1 text-xs capitalize text-fg-subtle">Status: {document.status}</p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <button type="button" onClick={async () => {
+                const result = await downloadModulePdf(document.id, document.fileName);
+                if (!result.ok) showToast(result.error || "PDF download failed.", "danger");
+              }} className="inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-xs font-semibold text-fg hover:bg-sunken">
+                <Download className="size-3.5" /> Download PDF
+              </button>
+              {document.status !== "published" && (
+                <button type="button" disabled={busyDocumentId === document.id} onClick={() => handleDocumentStatus(document, "published")} className="rounded-lg bg-primary px-3 py-1.5 text-xs font-bold text-on-primary disabled:opacity-50">
+                  Publish
+                </button>
+              )}
+              {document.status !== "discarded" && (
+                <button type="button" disabled={busyDocumentId === document.id} onClick={() => handleDocumentStatus(document, "discarded")} className="rounded-lg border border-danger/30 px-3 py-1.5 text-xs font-semibold text-danger disabled:opacity-50">
+                  Discard
+                </button>
+              )}
+            </div>
+          </div>
+        ))}
       </section>
 
       <section className="overflow-hidden rounded-xl border border-border bg-surface">
