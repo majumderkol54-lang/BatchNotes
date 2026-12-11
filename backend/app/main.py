@@ -1,4 +1,5 @@
 from datetime import datetime, timezone
+import asyncio
 import json
 import secrets
 
@@ -8,11 +9,11 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel
 
-from .ai import analyze_note_content, synthesize_module_notes
+from .ai import ocr_pdf_bytes, synthesize_module_notes
 from .auth import FirebaseVerifier, extract_provider, needs_profile_completion
 from .config import Settings
 from .db import Database
-from .pdf_utils import extract_pdf_text, read_upload_limited, validate_pdf_upload
+from .pdf_utils import extract_pdf_text, read_upload_limited, render_markdown_pdf, validate_pdf_upload
 from .subjects import SECTIONS, STATUS_PENDING, SUBJECTS, SUBJECT_BY_ID, get_module
 from .object_storage import delete_note_pdf, download_filename_header, huggingface_storage_enabled, read_note_pdf, store_note_pdf
 
@@ -39,6 +40,10 @@ class AnalyzeBody(BaseModel):
 class SynthesizeBody(BaseModel):
     subjectId: str = ""
     moduleNumber: int = 0
+
+
+class ModuleDocumentReviewBody(BaseModel):
+    status: str = ""
 
 
 def _now_iso() -> str:
@@ -565,9 +570,139 @@ def create_app(
                 "SELECT * FROM notes WHERE subject_id = ? AND module_number = ? ORDER BY created_at DESC",
                 (subject["id"], module["number"]),
             ).fetchall()
-        matching = [db.note_row_to_dict(r, include_extracted_text=True) for r in rows]
+        if not rows:
+            raise HTTPException(status_code=400, detail="There are no student contributions for this module yet.")
+
+        matching = []
+        ocr_warnings = []
+        for source_row in rows:
+            note = db.note_row_to_dict(source_row, include_extracted_text=True)
+            if not note.get("extractedPdfText", "").strip() and cfg.gemini_api_key:
+                try:
+                    original_pdf = await asyncio.to_thread(read_note_pdf, cfg, source_row["storage_rel_path"])
+                    if original_pdf:
+                        ocr_text = await asyncio.to_thread(ocr_pdf_bytes, original_pdf, cfg.gemini_api_key)
+                        if ocr_text:
+                            note["extractedPdfText"] = ocr_text
+                            with db.connect() as conn:
+                                conn.execute(
+                                    "UPDATE notes SET extracted_pdf_text = ?, updated_at = ? WHERE id = ?",
+                                    (ocr_text, _now_iso(), note["id"]),
+                                )
+                except Exception as exc:
+                    ocr_warnings.append(f"OCR could not process {note['fileName']} ({type(exc).__name__}).")
+            matching.append(note)
+
         result = await synthesize_module_notes(cfg, subject, module, matching)
-        return {"ok": True, **result}
+        pdf_bytes = await asyncio.to_thread(render_markdown_pdf, result["synthesizedMarkdown"])
+        document_id = f"module_{int(datetime.now(timezone.utc).timestamp() * 1000)}_{secrets.token_hex(3)}"
+        file_name = f"{subject['id']}-module-{module['number']}-synthesized-notes.pdf"
+        storage_path = store_note_pdf(
+            cfg, subject["id"], module["number"], "faculty-generated", document_id, file_name, pdf_bytes
+        )
+        now = _now_iso()
+        try:
+            with db.connect() as conn:
+                conn.execute(
+                    """
+                    INSERT INTO module_documents (
+                        id, subject_id, subject_code, subject_name, module_number, module_title,
+                        contribution_count, status, file_name, storage_rel_path, synthesized_markdown,
+                        generated_by, reviewed_by, reviewed_at, created_at, updated_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, 'draft', ?, ?, ?, ?, '', '', ?, ?)
+                    """,
+                    (
+                        document_id, subject["id"], subject["code"], subject["name"], module["number"],
+                        module["title"], len(matching), file_name, storage_path,
+                        result["synthesizedMarkdown"], user["id"], now, now,
+                    ),
+                )
+                document_row = conn.execute(
+                    "SELECT * FROM module_documents WHERE id = ?", (document_id,)
+                ).fetchone()
+        except Exception:
+            try:
+                delete_note_pdf(cfg, storage_path)
+            except Exception:
+                pass
+            raise
+
+        warnings = [item for item in [result.get("warning"), *ocr_warnings] if item]
+        response = {
+            **result,
+            "document": db.module_document_row_to_dict(document_row),
+            "pdfDownloadUrl": f"/api/v1/module-documents/{document_id}/download",
+        }
+        if warnings:
+            response["warning"] = " ".join(warnings)
+        return {"ok": True, **response}
+
+    @app.get("/api/v1/module-documents")
+    async def list_module_documents(
+        subjectId: str | None = None,
+        moduleNumber: int = Query(default=0),
+        user: dict = Depends(require_user),
+    ) -> dict:
+        clauses = []
+        args: list[object] = []
+        if user.get("role") != "teacher":
+            clauses.append("status = 'published'")
+        if subjectId:
+            clauses.append("subject_id = ?")
+            args.append(subjectId.strip().lower())
+        if moduleNumber > 0:
+            clauses.append("module_number = ?")
+            args.append(moduleNumber)
+        sql = "SELECT * FROM module_documents"
+        if clauses:
+            sql += " WHERE " + " AND ".join(clauses)
+        sql += " ORDER BY updated_at DESC"
+        with db.connect() as conn:
+            rows = conn.execute(sql, args).fetchall()
+        return {"ok": True, "documents": [db.module_document_row_to_dict(row) for row in rows]}
+
+    @app.patch("/api/v1/module-documents/{document_id}")
+    async def review_module_document(
+        document_id: str,
+        body: ModuleDocumentReviewBody,
+        user: dict = Depends(require_user),
+    ) -> dict:
+        if user.get("role") != "teacher":
+            raise HTTPException(status_code=403, detail="Only faculty accounts can publish or discard generated module notes.")
+        status = body.status.strip().lower()
+        if status not in {"published", "discarded"}:
+            raise HTTPException(status_code=400, detail="Status must be either 'published' or 'discarded'.")
+        now = _now_iso()
+        with db.connect() as conn:
+            row = conn.execute("SELECT * FROM module_documents WHERE id = ?", (document_id,)).fetchone()
+            if not row:
+                raise HTTPException(status_code=404, detail="Generated module document not found.")
+            conn.execute(
+                "UPDATE module_documents SET status = ?, reviewed_by = ?, reviewed_at = ?, updated_at = ? WHERE id = ?",
+                (status, user["id"], now, now, document_id),
+            )
+            updated = conn.execute("SELECT * FROM module_documents WHERE id = ?", (document_id,)).fetchone()
+        return {"ok": True, "document": db.module_document_row_to_dict(updated)}
+
+    @app.get("/api/v1/module-documents/{document_id}/download")
+    async def download_module_document(document_id: str, user: dict = Depends(require_user)) -> Response:
+        with db.connect() as conn:
+            row = conn.execute("SELECT * FROM module_documents WHERE id = ?", (document_id,)).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="Generated module document not found.")
+        if user.get("role") != "teacher" and row["status"] != "published":
+            raise HTTPException(status_code=404, detail="Published module document not found.")
+        try:
+            pdf_bytes = await asyncio.to_thread(read_note_pdf, cfg, row["storage_rel_path"])
+        except Exception:
+            raise HTTPException(status_code=502, detail="Generated PDF storage is temporarily unavailable.")
+        if pdf_bytes is None:
+            raise HTTPException(status_code=404, detail="Generated PDF file not found in storage.")
+        return Response(
+            content=pdf_bytes,
+            media_type="application/pdf",
+            headers={"Content-Disposition": download_filename_header(row["file_name"])},
+        )
 
     return app
 
