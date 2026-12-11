@@ -207,6 +207,11 @@ def ocr_pdf_bytes(data: bytes, api_key: str, max_pages: int = 30) -> str:
             if page_number >= max_pages:
                 extracted.append("[OCR stopped at the configured page limit.]")
                 break
+            native_text = (page.get_text("text") or "").strip()
+            if native_text:
+                extracted.append(f"Page {page_number + 1}\n{native_text}")
+                continue
+
             pixmap = page.get_pixmap(dpi=180, alpha=False)
             rgb = np.frombuffer(pixmap.samples, dtype=np.uint8).reshape(pixmap.height, pixmap.width, 3)
             bgr = cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)
