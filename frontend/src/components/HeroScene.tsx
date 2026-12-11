@@ -5,8 +5,8 @@ import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 
 interface HeroSceneProps {
-  /** Index of the active CSE section (0 = CSE 1 .. 4 = CSE 5), or null for default orbit. */
-  activeSectionIndex?: number | null;
+  /** Index of the active engineering programme, or null for the default orbit. */
+  activeProgrammeIndex?: number | null;
   /** Optional scroll progress (0..1) to gently expand folio elevation and camera parallax on scroll. */
   scrollProgress?: MotionValue<number>;
   className?: string;
@@ -49,20 +49,20 @@ function createRoundedSlabGeometry(width: number, height: number, depth: number,
   return geom;
 }
 
-/** Flagship 3D academic lattice showcasing 4 MAKAUT syllabus folios, a calibrated wireframe core, and 5 orbital CSE beacons. */
+/** Flagship 3D academic lattice showcasing 4 MAKAUT syllabus folios, a calibrated wireframe core, and 10 orbital programme beacons. */
 export function HeroScene({
-  activeSectionIndex = null,
+  activeProgrammeIndex = null,
   scrollProgress,
   className = "",
 }: HeroSceneProps) {
   const containerRef = useRef<HTMLDivElement>(null);
-  const activeSectionRef = useRef<number | null>(activeSectionIndex);
+  const activeSectionRef = useRef<number | null>(activeProgrammeIndex);
   const scrollRef = useRef(0);
   const [webglFailed, setWebglFailed] = useState(false);
 
   useEffect(() => {
-    activeSectionRef.current = activeSectionIndex;
-  }, [activeSectionIndex]);
+    activeSectionRef.current = activeProgrammeIndex;
+  }, [activeProgrammeIndex]);
 
   useEffect(() => {
     if (!scrollProgress) return;
@@ -209,7 +209,7 @@ export function HeroScene({
     innerRing.rotation.set(Math.PI / 2.65, 0.38, 0.14);
     rootGroup.add(innerRing);
 
-    // 4. Five interactive orbital CSE section nodes (CSE 1..5) + dynamic vector links
+    // 4. Ten interactive orbital engineering programme nodes + dynamic vector links
     const orbitGroup = new THREE.Group();
     rootGroup.add(orbitGroup);
 
@@ -217,9 +217,9 @@ export function HeroScene({
     const nodeEdgeGeom = new THREE.EdgesGeometry(nodeGeom);
     const nodeMeshes: THREE.Mesh[] = [];
     const nodeMaterials: THREE.MeshStandardMaterial[] = [];
-    const nodeBaseAngles = [0, 1, 2, 3, 4].map((idx) => (idx * Math.PI * 2) / 5);
+    const nodeBaseAngles = Array.from({ length: 10 }, (_, idx) => (idx * Math.PI * 2) / 10);
 
-    const rayPositions = new Float32Array(5 * 2 * 3);
+    const rayPositions = new Float32Array(10 * 2 * 3);
     const rayGeom = new THREE.BufferGeometry();
     const rayAttr = new THREE.BufferAttribute(rayPositions, 3);
     rayGeom.setAttribute("position", rayAttr);
@@ -231,7 +231,7 @@ export function HeroScene({
     const rayLines = new THREE.LineSegments(rayGeom, rayMat);
     orbitGroup.add(rayLines);
 
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < 10; i++) {
       const mat = new THREE.MeshStandardMaterial({
         color: new THREE.Color(initialTokens.primary),
         emissive: new THREE.Color(initialTokens.primary),
@@ -456,7 +456,7 @@ export function HeroScene({
     <div
       ref={containerRef}
       role="img"
-      aria-label="Interactive 3D architectural model depicting four MAKAUT course folios centered around a calibrated indexing prism and five orbital CSE section nodes"
+      aria-label="Interactive 3D architectural model depicting four MAKAUT course folios centered around a calibrated indexing prism and ten orbital programme nodes"
       className={`relative select-none ${className}`}
     />
   );
