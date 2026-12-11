@@ -90,6 +90,10 @@ def create_app(
         name = str(claims.get("name") or "").strip() or (email.split("@")[0] if "@" in email else "College User")
 
         # A verified college email is the sole source of the student/faculty role.
+        firebase_claims = claims.get("firebase")
+        sign_in_provider = firebase_claims.get("sign_in_provider") if isinstance(firebase_claims, dict) else None
+        if sign_in_provider != "google.com":
+            raise HTTPException(status_code=403, detail="BatchNotes access requires Google sign-in with a verified college account.")
         if claims.get("email_verified") is not True or "@" not in email:
             raise HTTPException(status_code=403, detail="Use a verified college Google account to access BatchNotes.")
         email_domain = email.rsplit("@", 1)[1]
