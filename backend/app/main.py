@@ -171,15 +171,10 @@ def create_app(
         }
 
     def _teacher_assignments(user: dict) -> list[dict]:
-        """Return only active assignments for this faculty member; no rows means no access."""
+        """Faculty-domain accounts can access every subject and section; no named roster is required."""
         if user.get("role") != "teacher":
             return []
-        with db.connect() as conn:
-            rows = conn.execute(
-                "SELECT subject_id, section FROM faculty_assignments WHERE faculty_id = ? AND active = TRUE",
-                (user["id"],),
-            ).fetchall()
-        return [{"subjectId": row["subject_id"], "section": row["section"]} for row in rows]
+        return [{"subjectId": subject["id"], "section": ""} for subject in SUBJECTS]
 
     def _teacher_can_access(user: dict, subject_id: str, section: str = "") -> bool:
         assignments = _teacher_assignments(user)
@@ -608,14 +603,14 @@ def create_app(
         assignments = _teacher_assignments(user)
         subject_assignments = [item for item in assignments if item["subjectId"].lower() == subject["id"].lower()]
         if not subject_assignments:
-            raise HTTPException(status_code=403, detail="This subject is not assigned to your faculty account.")
+            raise HTTPException(status_code=403, detail="Faculty accounts can access all subjects.")
 
         query = "SELECT * FROM notes WHERE subject_id = ? AND module_number = ?"
         query_args: list[object] = [subject["id"], module["number"]]
         if not any(not item["section"] for item in subject_assignments):
             allowed_sections = list(dict.fromkeys(item["section"] for item in subject_assignments if item["section"]))
             if not allowed_sections:
-                raise HTTPException(status_code=403, detail="No sections are assigned to your faculty account for this subject.")
+                raise HTTPException(status_code=403, detail="Faculty accounts can access all sections.")
             query += " AND contributor_section IN (" + ", ".join("?" for _ in allowed_sections) + ")"
             query_args.extend(allowed_sections)
         query += " ORDER BY created_at DESC"
