@@ -345,7 +345,7 @@ def test_upload_search_download_ai_and_owner_delete(client, tmp_path: Path):
     faculty_note_list = tc.get("/api/v1/notes", headers={"Authorization": f"Bearer {faculty}"})
     assert faculty_note_list.status_code == 200
     assert len(faculty_note_list.json()["notes"]) == 2
-    assert faculty_note_list.json()["notes"][0]["contributorSection"] == "CSE 2"
+    assert {item["contributorSection"] for item in faculty_note_list.json()["notes"]} == {"CSE 2", "CSE 4"}
     assert tc.get(
         f"/api/v1/notes/{other_section_note_id}",
         headers={"Authorization": f"Bearer {faculty}"},
