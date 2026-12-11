@@ -516,7 +516,10 @@ def create_app(
 
     @app.post("/api/v1/ai/analyze")
     async def analyze_note(body: AnalyzeBody, _user: dict = Depends(require_user)) -> dict:
-        note_id = body.noteId.strip()
+        raise HTTPException(
+            status_code=410,
+            detail="Individual-file AI analysis is retired. BatchNotes processes contributions together at module level.",
+        )
         if not note_id:
             raise HTTPException(status_code=400, detail="noteId is required.")
         with db.connect() as conn:
@@ -547,7 +550,9 @@ def create_app(
         return res
 
     @app.post("/api/v1/ai/synthesize")
-    async def synthesize(body: SynthesizeBody, _user: dict = Depends(require_user)) -> dict:
+    async def synthesize(body: SynthesizeBody, user: dict = Depends(require_user)) -> dict:
+        if user.get("role") != "teacher":
+            raise HTTPException(status_code=403, detail="Only faculty accounts can start module-level synthesis.")
         subject = SUBJECT_BY_ID.get(body.subjectId.strip().lower())
         if not subject:
             raise HTTPException(status_code=400, detail="Valid subjectId is required.")
