@@ -28,6 +28,7 @@ export interface Subject {
 export interface StudentProfile {
   id: string;
   provider: string;
+  role: "student" | "teacher";
   fullName: string;
   email: string;
   studentId: string;
