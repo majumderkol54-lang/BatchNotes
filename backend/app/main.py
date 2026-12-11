@@ -559,11 +559,11 @@ def create_app(
     async def download_note(
         note_id: str,
         inline: bool = Query(default=False),
-        _user: dict = Depends(require_user),
+        user: dict = Depends(require_user),
     ) -> Response:
         with db.connect() as conn:
-            row = conn.execute("SELECT file_name, storage_rel_path FROM notes WHERE id = ?", (note_id,)).fetchone()
-        if not row:
+            row = conn.execute("SELECT file_name, storage_rel_path, subject_id, contributor_section FROM notes WHERE id = ?", (note_id,)).fetchone()
+        if not row or (user.get("role") == "teacher" and not _teacher_can_access(user, row["subject_id"], row["contributor_section"])):
             raise HTTPException(status_code=404, detail="PDF file not found on server.")
         try:
             pdf_bytes = read_note_pdf(cfg, row["storage_rel_path"])
