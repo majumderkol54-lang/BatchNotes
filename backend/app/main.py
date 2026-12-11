@@ -609,11 +609,22 @@ def create_app(
         if not module:
             raise HTTPException(status_code=400, detail=f"Valid moduleNumber is required for {subject['name']}.")
 
+        assignments = _teacher_assignments(user)
+        subject_assignments = [item for item in assignments or [] if item["subjectId"].lower() == subject["id"].lower()] if assignments is not None else None
+        if assignments is not None and not subject_assignments:
+            raise HTTPException(status_code=403, detail="This subject is not assigned to your faculty account.")
+
+        query = "SELECT * FROM notes WHERE subject_id = ? AND module_number = ?"
+        query_args: list[object] = [subject["id"], module["number"]]
+        if subject_assignments is not None and not any(not item["section"] for item in subject_assignments):
+            allowed_sections = list(dict.fromkeys(item["section"] for item in subject_assignments if item["section"]))
+            if not allowed_sections:
+                raise HTTPException(status_code=403, detail="No sections are assigned to your faculty account for this subject.")
+            query += " AND contributor_section IN (" + ", ".join("?" for _ in allowed_sections) + ")"
+            query_args.extend(allowed_sections)
+        query += " ORDER BY created_at DESC"
         with db.connect() as conn:
-            rows = conn.execute(
-                "SELECT * FROM notes WHERE subject_id = ? AND module_number = ? ORDER BY created_at DESC",
-                (subject["id"], module["number"]),
-            ).fetchall()
+            rows = conn.execute(query, query_args).fetchall()
         if not rows:
             raise HTTPException(status_code=400, detail="There are no student contributions for this module yet.")
 
@@ -693,6 +704,15 @@ def create_app(
         args: list[object] = []
         if user.get("role") != "teacher":
             clauses.append("status = 'published'")
+        else:
+            assignments = _teacher_assignments(user)
+            if assignments is not None:
+                assigned_subjects = list(dict.fromkeys(item["subjectId"] for item in assignments))
+                if not assigned_subjects:
+                    clauses.append("1 = 0")
+                else:
+                    clauses.append("subject_id IN (" + ", ".join("?" for _ in assigned_subjects) + ")")
+                    args.extend(assigned_subjects)
         if subjectId:
             clauses.append("subject_id = ?")
             args.append(subjectId.strip().lower())
@@ -721,7 +741,7 @@ def create_app(
         now = _now_iso()
         with db.connect() as conn:
             row = conn.execute("SELECT * FROM module_documents WHERE id = ?", (document_id,)).fetchone()
-            if not row:
+            if not row or not _teacher_can_access(user, row["subject_id"]):
                 raise HTTPException(status_code=404, detail="Generated module document not found.")
             conn.execute(
                 "UPDATE module_documents SET status = ?, reviewed_by = ?, reviewed_at = ?, updated_at = ? WHERE id = ?",
@@ -734,7 +754,7 @@ def create_app(
     async def download_module_document(document_id: str, user: dict = Depends(require_user)) -> Response:
         with db.connect() as conn:
             row = conn.execute("SELECT * FROM module_documents WHERE id = ?", (document_id,)).fetchone()
-        if not row:
+        if not row or (user.get("role") == "teacher" and not _teacher_can_access(user, row["subject_id"])):
             raise HTTPException(status_code=404, detail="Generated module document not found.")
         if user.get("role") != "teacher" and row["status"] != "published":
             raise HTTPException(status_code=404, detail="Published module document not found.")
