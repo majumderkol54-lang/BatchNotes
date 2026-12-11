@@ -89,6 +89,15 @@ export function AppShell({ title, children }: { title: string; children: ReactNo
   }, [loading, firebaseUser, user, needsProfileCompletion, router]);
 
   useEffect(() => {
+    if (!user) return;
+    if (pathname.startsWith("/ai-desk") && user.role !== "teacher") {
+      router.replace("/dashboard");
+    } else if (pathname.startsWith("/contribute") && user.role !== "student") {
+      router.replace("/dashboard");
+    }
+  }, [pathname, user, router]);
+
+  useEffect(() => {
     setMobileOpen(false);
   }, [pathname]);
 
