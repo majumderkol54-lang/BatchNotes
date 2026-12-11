@@ -56,12 +56,12 @@ export function HeroScene({
   className = "",
 }: HeroSceneProps) {
   const containerRef = useRef<HTMLDivElement>(null);
-  const activeSectionRef = useRef<number | null>(activeProgrammeIndex);
+  const activeProgrammeRef = useRef<number | null>(activeProgrammeIndex);
   const scrollRef = useRef(0);
   const [webglFailed, setWebglFailed] = useState(false);
 
   useEffect(() => {
-    activeSectionRef.current = activeProgrammeIndex;
+    activeProgrammeRef.current = activeProgrammeIndex;
   }, [activeProgrammeIndex]);
 
   useEffect(() => {
@@ -348,7 +348,7 @@ export function HeroScene({
     let lastTimestamp = performance.now();
 
     const applyVisualState = (time: number, dt: number) => {
-      const activeIdx = activeSectionRef.current;
+      const activeIdx = activeProgrammeRef.current;
       const scrollBoost = scrollRef.current;
       const lerpAlpha = 1 - Math.exp(-5.5 * dt);
 
@@ -372,7 +372,7 @@ export function HeroScene({
         sheet.position.y += (targetY - sheet.position.y) * Math.min(1, lerpAlpha * 1.4);
       }
 
-      for (let i = 0; i < 5; i++) {
+      for (let i = 0; i < 10; i++) {
         const node = nodeMeshes[i];
         const mat = nodeMaterials[i];
         const isSelected = activeIdx === i;
