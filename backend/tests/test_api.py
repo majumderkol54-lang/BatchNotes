@@ -247,6 +247,14 @@ def test_upload_search_download_ai_and_owner_delete(client, tmp_path: Path):
     note = created.json()["note"]
     note_id = note["id"]
     assert "Kirchhoff Voltage Law" in note["extractedPdfText"]
+    other_section_note = tc.post(
+        "/api/v1/notes",
+        headers={"Authorization": f"Bearer {meera}"},
+        data={"subjectId": "bee", "moduleNumber": "2", "topic": "Capacitance", "section": "CSE 4"},
+        files={"file": ("capacitance.pdf", pdf, "application/pdf")},
+    )
+    assert other_section_note.status_code == 201
+    other_section_note_id = other_section_note.json()["note"]["id"]
     assert "\r" not in note["fileName"] and "/" not in note["fileName"]
 
     # List omits extractedPdfText while detail includes it
@@ -331,6 +339,10 @@ def test_upload_search_download_ai_and_owner_delete(client, tmp_path: Path):
     assert faculty_note_list.status_code == 200
     assert len(faculty_note_list.json()["notes"]) == 1
     assert faculty_note_list.json()["notes"][0]["contributorSection"] == "CSE 2"
+    assert tc.get(
+        f"/api/v1/notes/{other_section_note_id}",
+        headers={"Authorization": f"Bearer {faculty}"},
+    ).status_code == 404
 
     # Students can see only published module documents.
     assert tc.get("/api/v1/module-documents", headers={"Authorization": f"Bearer {meera}"}).json()["documents"] == []
@@ -374,6 +386,10 @@ def test_upload_search_download_ai_and_owner_delete(client, tmp_path: Path):
 
     # Owner delete succeeds and cleans disk
     assert tc.delete(f"/api/v1/notes/{note_id}", headers={"Authorization": f"Bearer {aarav}"}).status_code == 200
+    assert tc.delete(
+        f"/api/v1/notes/{other_section_note_id}",
+        headers={"Authorization": f"Bearer {meera}"},
+    ).status_code == 200
     remaining_pdfs = list((tmp_path / "uploads").rglob("*.pdf"))
     assert len(remaining_pdfs) == 1  # The generated module PDF is retained; the student source was deleted.
 
