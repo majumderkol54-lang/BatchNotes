@@ -250,8 +250,8 @@ export default function DashboardPage() {
                       <span>
                         By {n.contributorName} ({formatDate(n.createdAt)})
                       </span>
-                      <Link href={`/ai-desk?noteId=${encodeURIComponent(n.id)}`} className="font-bold text-indigo hover:underline">
-                        Inspect in AI Desk
+                      <Link href="/library" className="font-bold text-primary hover:underline">
+                        View Library
                       </Link>
                     </div>
                   </div>
@@ -266,9 +266,6 @@ export default function DashboardPage() {
                 <h2 className="font-display text-xl font-bold text-fg">Section Coverage</h2>
                 <p className="text-xs text-fg-muted">Contributions across CSE 1 through CSE 5.</p>
               </div>
-              <Link href="/ai-desk" className="text-xs font-bold text-indigo hover:underline">
-                AI Study Desk
-              </Link>
             </div>
 
             <CoverageBarList
