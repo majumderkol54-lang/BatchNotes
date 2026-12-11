@@ -1,6 +1,7 @@
 import { auth } from "./firebase";
 import {
   MAKAUT_2026_FALLBACK,
+  type ModuleDocument,
   type NoteContribution,
   type NoteStats,
   type StudentProfile,
