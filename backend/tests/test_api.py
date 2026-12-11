@@ -183,6 +183,15 @@ def test_upload_search_download_ai_and_owner_delete(client, tmp_path: Path):
         json={"fullName": "Meera Das", "studentId": "24CSE011", "section": "CSE 4"},
     ).status_code == 200
 
+    # A student cannot spoof another section during upload.
+    wrong_section = tc.post(
+        "/api/v1/notes",
+        headers={"Authorization": f"Bearer {aarav}"},
+        data={"subjectId": "bee", "moduleNumber": "1", "topic": "Wrong Section", "section": "CSE 4"},
+        files={"file": ("placeholder.pdf", b"%PDF-placeholder", "application/pdf")},
+    )
+    assert wrong_section.status_code == 403
+
     # Validation checks: non-PDF extension, fake PDF bytes, oversized upload
     assert (
         tc.post(
@@ -268,6 +277,12 @@ def test_upload_search_download_ai_and_owner_delete(client, tmp_path: Path):
     assert edited.status_code == 200
     assert edited.json()["note"]["topic"] == "KVL & Nodal Analysis"
     assert edited.json()["note"]["description"] == "Updated lecture summary"
+    moved_section = tc.patch(
+        f"/api/v1/notes/{note_id}",
+        headers={"Authorization": f"Bearer {aarav}"},
+        json={"section": "CSE 4"},
+    )
+    assert moved_section.status_code == 403
 
     # Missing file returns standardized error envelope
     missing_file = tc.post(
