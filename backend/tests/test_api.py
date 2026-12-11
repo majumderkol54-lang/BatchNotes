@@ -182,6 +182,15 @@ def test_upload_search_download_ai_and_owner_delete(client, tmp_path: Path):
         headers={"Authorization": f"Bearer {meera}"},
         json={"fullName": "Meera Das", "studentId": "24CSE011", "section": "CSE 4"},
     ).status_code == 200
+    assert tc.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {faculty}"}).status_code == 200
+    with tc.app.state.database.connect() as conn:
+        conn.execute(
+            """
+            INSERT INTO faculty_assignments (id, faculty_id, subject_id, section, active, created_at, updated_at)
+            VALUES (?, ?, ?, ?, TRUE, ?, ?)
+            """,
+            ("assign-faculty-bee-cse2", "uid-faculty", "bee", "CSE 2", "2026-12-11T00:00:00Z", "2026-12-11T00:00:00Z"),
+        )
 
     # A student cannot spoof another section during upload.
     wrong_section = tc.post(
@@ -318,6 +327,10 @@ def test_upload_search_download_ai_and_owner_delete(client, tmp_path: Path):
     assert synth.json()["contributionCount"] == 1
     document_id = synth.json()["document"]["id"]
     assert synth.json()["document"]["status"] == "draft"
+    faculty_note_list = tc.get("/api/v1/notes", headers={"Authorization": f"Bearer {faculty}"})
+    assert faculty_note_list.status_code == 200
+    assert len(faculty_note_list.json()["notes"]) == 1
+    assert faculty_note_list.json()["notes"][0]["contributorSection"] == "CSE 2"
 
     # Students can see only published module documents.
     assert tc.get("/api/v1/module-documents", headers={"Authorization": f"Bearer {meera}"}).json()["documents"] == []
