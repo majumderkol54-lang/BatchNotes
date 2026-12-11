@@ -276,8 +276,9 @@ def test_upload_search_download_ai_and_owner_delete(client, tmp_path: Path):
     # List omits extractedPdfText while detail includes it
     listed = tc.get("/api/v1/notes?query=Kirchhoff", headers={"Authorization": f"Bearer {meera}"})
     assert listed.status_code == 200
-    assert len(listed.json()["notes"]) == 1
-    assert "extractedPdfText" not in listed.json()["notes"][0]
+    # Both uploaded PDFs contain the same extracted phrase, so both must match.
+    assert len(listed.json()["notes"]) == 2
+    assert all("extractedPdfText" not in item for item in listed.json()["notes"])
 
     detail = tc.get(f"/api/v1/notes/{note_id}", headers={"Authorization": f"Bearer {meera}"})
     assert detail.status_code == 200
@@ -441,6 +442,16 @@ def test_live_ai_failure_returns_explicit_warning(tmp_path: Path, rsa_keys, monk
 
     async def fake_fail(*_args, **_kwargs):
         return None, "Gemini HTTP 503"
+
+    # Faculty must have an explicit subject + section assignment before synthesis.
+    with tc.app.state.database.connect() as conn:
+        conn.execute(
+            """
+            INSERT INTO faculty_assignments (id, faculty_id, subject_id, section, active, created_at, updated_at)
+            VALUES (?, ?, ?, ?, TRUE, ?, ?)
+            """,
+            ("assign-faculty-physics-cse2", "uid-faculty", "physics", "CSE 2", "2026-12-11T00:00:00Z", "2026-12-11T00:00:00Z"),
+        )
 
     monkeypatch.setattr(ai_mod, "_call_gemini", fake_fail)
     res = tc.post(
