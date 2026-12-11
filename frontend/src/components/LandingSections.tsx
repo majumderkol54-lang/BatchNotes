@@ -195,7 +195,7 @@ export function LandingSyllabusExplorer({ onOpenAuth }: { onOpenAuth: () => void
         <div className="lg:col-span-6">
           <p className="max-w-[54ch] text-base leading-relaxed text-fg-muted sm:text-lg">
             Every contributed note is tagged to one of the 14 MAKAUT First-Year courses and its
-            module or lab experiment across CSE sections 1 through 5.
+            module or lab experiment across all participating engineering programmes and sections.
           </p>
         </div>
       </div>
@@ -326,7 +326,7 @@ export function LandingSyllabusExplorer({ onOpenAuth }: { onOpenAuth: () => void
 
               <div className="mt-8 flex flex-wrap items-center justify-between gap-4 border-t border-border pt-5">
                 <p className="text-xs text-fg-subtle">
-                  Available across CSE 1, CSE 2, CSE 3, CSE 4, and CSE 5.
+                  Available across all 10 engineering streams and their respective sections.
                 </p>
                 <button
                   type="button"
@@ -522,7 +522,7 @@ const WORKFLOW_STEPS = [
     number: "01",
     title: "Claim your unique Student ID",
     description:
-      "Sign in with email or Google and lock your normalized uppercase Student ID to CSE 1 through CSE 5 so every uploaded PDF credits its author.",
+      "Sign in with your college Google account and select your programme and section so every uploaded PDF credits its author.",
     Icon: ShieldCheck,
   },
   {
@@ -541,9 +541,9 @@ const WORKFLOW_STEPS = [
   },
   {
     number: "04",
-    title: "Synthesize across CSE 1 to 5",
+    title: "Synthesize across programme sections",
     description:
-      "Combine approved module notes contributed across all five CSE sections into one structured Markdown revision guide.",
+      "Combine approved module notes contributed across the relevant sections of a programme into one structured Markdown revision guide.",
     Icon: Layers,
   },
 ];
