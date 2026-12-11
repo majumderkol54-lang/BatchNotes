@@ -169,6 +169,49 @@ def create_app(
             "updatedAt": "",
         }
 
+    def _teacher_assignments(user: dict) -> list[dict] | None:
+        """None means assignment data has not yet been loaded; [] means no assignments."""
+        if user.get("role") != "teacher":
+            return None
+        with db.connect() as conn:
+            total = conn.execute(
+                "SELECT COUNT(*) AS total FROM faculty_assignments WHERE active = TRUE"
+            ).fetchone()
+            rows = conn.execute(
+                "SELECT subject_id, section FROM faculty_assignments WHERE faculty_id = ? AND active = TRUE",
+                (user["id"],),
+            ).fetchall()
+        if int(total["total"]) == 0:
+            return None
+        return [{"subjectId": row["subject_id"], "section": row["section"]} for row in rows]
+
+    def _teacher_can_access(user: dict, subject_id: str, section: str = "") -> bool:
+        assignments = _teacher_assignments(user)
+        if assignments is None:
+            return True
+        return any(
+            item["subjectId"].lower() == subject_id.lower()
+            and (not item["section"] or item["section"].lower() == section.lower())
+            for item in assignments
+        )
+
+    def _apply_teacher_scope(user: dict, clauses: list[str], args: list[object]) -> None:
+        assignments = _teacher_assignments(user)
+        if assignments is None:
+            return
+        if not assignments:
+            clauses.append("1 = 0")
+            return
+        parts = []
+        for item in assignments:
+            if item["section"]:
+                parts.append("(LOWER(subject_id) = LOWER(?) AND LOWER(contributor_section) = LOWER(?))")
+                args.extend([item["subjectId"], item["section"]])
+            else:
+                parts.append("LOWER(subject_id) = LOWER(?)")
+                args.append(item["subjectId"])
+        clauses.append("(" + " OR ".join(parts) + ")")
+
     @app.get("/")
     async def root() -> dict:
         """Friendly root response so opening the Render service URL is not a 404."""
@@ -277,10 +320,12 @@ def create_app(
         module: int = Query(default=0),
         aiStatus: str | None = None,
         contributorId: str | None = None,
-        _user: dict = Depends(require_user),
+        user: dict = Depends(require_user),
     ) -> dict:
         clauses: list[str] = []
         args: list[object] = []
+        if user.get("role") == "teacher":
+            _apply_teacher_scope(user, clauses, args)
 
         if subjectId and subjectId.strip():
             clauses.append("LOWER(subject_id) = LOWER(?)")
@@ -437,10 +482,10 @@ def create_app(
         return {"ok": True, "note": db.note_row_to_dict(row, include_extracted_text=True)}
 
     @app.get("/api/v1/notes/{note_id}")
-    async def get_note(note_id: str, _user: dict = Depends(require_user)) -> dict:
+    async def get_note(note_id: str, user: dict = Depends(require_user)) -> dict:
         with db.connect() as conn:
             row = conn.execute("SELECT * FROM notes WHERE id = ?", (note_id,)).fetchone()
-        if not row:
+        if not row or (user.get("role") == "teacher" and not _teacher_can_access(user, row["subject_id"], row["contributor_section"])):
             raise HTTPException(status_code=404, detail="Contribution not found.")
         return {"ok": True, "note": db.note_row_to_dict(row, include_extracted_text=True)}
 
