@@ -39,7 +39,7 @@ def sign_firebase_jwt(
         "name": name,
         "iat": int((now - timedelta(seconds=10)).timestamp()),
         "exp": int((now + timedelta(seconds=exp_delta_seconds)).timestamp()),
-        "firebase": {"sign_in_provider": "password"},
+        "firebase": {"sign_in_provider": "google.com"},
     }
     return jwt.encode(payload, private_key, algorithm="RS256", headers={"kid": kid})
 
