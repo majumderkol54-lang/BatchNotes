@@ -47,7 +47,7 @@ class Database:
                     provider TEXT NOT NULL,
                     full_name TEXT NOT NULL,
                     email TEXT NOT NULL,
-                    role TEXT NOT NULL DEFAULT 'student',
+                        role TEXT NOT NULL DEFAULT 'student',
                     student_id TEXT NOT NULL DEFAULT '',
                     section TEXT NOT NULL DEFAULT '',
                     profile_completed BOOLEAN NOT NULL DEFAULT FALSE,
@@ -81,6 +81,25 @@ class Database:
                     created_at TEXT NOT NULL,
                     updated_at TEXT NOT NULL
                 )""",
+                """CREATE TABLE IF NOT EXISTS module_documents (
+                    id TEXT PRIMARY KEY,
+                    subject_id TEXT NOT NULL,
+                    subject_code TEXT NOT NULL,
+                    subject_name TEXT NOT NULL,
+                    module_number INTEGER NOT NULL,
+                    module_title TEXT NOT NULL,
+                    contribution_count INTEGER NOT NULL,
+                    status TEXT NOT NULL DEFAULT 'draft',
+                    file_name TEXT NOT NULL,
+                    storage_rel_path TEXT NOT NULL,
+                    synthesized_markdown TEXT NOT NULL,
+                    generated_by TEXT NOT NULL,
+                    reviewed_by TEXT NOT NULL DEFAULT '',
+                    reviewed_at TEXT NOT NULL DEFAULT '',
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL
+                )""",
+                "CREATE INDEX IF NOT EXISTS idx_module_documents_module ON module_documents(subject_id, module_number)",
                 "CREATE INDEX IF NOT EXISTS idx_notes_subject_mod ON notes(subject_id, module_number)",
                 "CREATE INDEX IF NOT EXISTS idx_notes_contributor ON notes(contributor_id)",
             )
@@ -130,6 +149,26 @@ class Database:
                         created_at TEXT NOT NULL,
                         updated_at TEXT NOT NULL
                     );
+
+                    CREATE TABLE IF NOT EXISTS module_documents (
+                        id TEXT PRIMARY KEY,
+                        subject_id TEXT NOT NULL,
+                        subject_code TEXT NOT NULL,
+                        subject_name TEXT NOT NULL,
+                        module_number INTEGER NOT NULL,
+                        module_title TEXT NOT NULL,
+                        contribution_count INTEGER NOT NULL,
+                        status TEXT NOT NULL DEFAULT 'draft',
+                        file_name TEXT NOT NULL,
+                        storage_rel_path TEXT NOT NULL,
+                        synthesized_markdown TEXT NOT NULL,
+                        generated_by TEXT NOT NULL,
+                        reviewed_by TEXT NOT NULL DEFAULT '',
+                        reviewed_at TEXT NOT NULL DEFAULT '',
+                        created_at TEXT NOT NULL,
+                        updated_at TEXT NOT NULL
+                    );
+                    CREATE INDEX IF NOT EXISTS idx_module_documents_module ON module_documents(subject_id, module_number);
                     CREATE INDEX IF NOT EXISTS idx_notes_subject_mod ON notes(subject_id, module_number);
                     CREATE INDEX IF NOT EXISTS idx_notes_contributor ON notes(contributor_id);
                     """
@@ -179,6 +218,26 @@ class Database:
             "studentId": row["student_id"],
             "section": row["section"],
             "profileCompleted": bool(row["profile_completed"]),
+            "createdAt": row["created_at"],
+            "updatedAt": row["updated_at"],
+        }
+
+    @staticmethod
+    def module_document_row_to_dict(row) -> dict:
+        return {
+            "id": row["id"],
+            "subjectId": row["subject_id"],
+            "subjectCode": row["subject_code"],
+            "subjectName": row["subject_name"],
+            "moduleNumber": row["module_number"],
+            "moduleTitle": row["module_title"],
+            "contributionCount": row["contribution_count"],
+            "status": row["status"],
+            "fileName": row["file_name"],
+            "downloadUrl": f"/api/v1/module-documents/{row['id']}/download",
+            "generatedBy": row["generated_by"],
+            "reviewedBy": row["reviewed_by"],
+            "reviewedAt": row["reviewed_at"],
             "createdAt": row["created_at"],
             "updatedAt": row["updated_at"],
         }
