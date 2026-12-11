@@ -183,6 +183,22 @@ def test_upload_search_download_ai_and_owner_delete(client, tmp_path: Path):
         json={"fullName": "Meera Das", "studentId": "24CSE011", "section": "CSE 4"},
     ).status_code == 200
     assert tc.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {faculty}"}).status_code == 200
+
+    # An empty assignment table must fail closed: faculty see no notes or documents
+    # and cannot synthesize any subject until an explicit assignment is provisioned.
+    unassigned_notes = tc.get("/api/v1/notes", headers={"Authorization": f"Bearer {faculty}"})
+    assert unassigned_notes.status_code == 200
+    assert unassigned_notes.json()["notes"] == []
+    unassigned_docs = tc.get("/api/v1/module-documents", headers={"Authorization": f"Bearer {faculty}"})
+    assert unassigned_docs.status_code == 200
+    assert unassigned_docs.json()["documents"] == []
+    unassigned_synth = tc.post(
+        "/api/v1/ai/synthesize",
+        headers={"Authorization": f"Bearer {faculty}"},
+        json={"subjectId": "bee", "moduleNumber": 2},
+    )
+    assert unassigned_synth.status_code == 403
+
     with tc.app.state.database.connect() as conn:
         conn.execute(
             """
