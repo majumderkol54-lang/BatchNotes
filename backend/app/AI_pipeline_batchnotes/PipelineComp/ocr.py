@@ -4,7 +4,7 @@ from pydantic import BaseModel, Field
 
 import cv2
 
-MODEL = "gemini-3.5-flash-lite"
+MODEL = os.getenv("BATCHNOTES_OCR_MODEL", "gemini-3.5-flash-lite")
 
 PROMPT = (
     "Transcribe this handwritten English note page exactly as written and describe each diagram. "
@@ -30,7 +30,7 @@ def read_page(g):
     if s < 1:
         g = cv2.resize(g, None, fx=s, fy=s, interpolation=cv2.INTER_AREA)
     png = cv2.imencode(".png", g)[1].tobytes()
-    resp = _client().models.generate_content(
+    resp = _client(api_key or os.getenv("GEMINI_API_KEY", "")).models.generate_content(
         model=MODEL,
         contents=[types.Part.from_bytes(data=png, mime_type="image/png"), PROMPT],
         config=types.GenerateContentConfig(
