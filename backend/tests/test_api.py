@@ -120,6 +120,23 @@ def test_firebase_jwt_validation_and_duplicate_student_id(client):
     assert me.json()["user"]["role"] == "student"
     assert me.json()["needsProfileCompletion"] is True
 
+    # Names are taken from the verified Google profile, not arbitrary form input.
+    mismatched_name = tc.put(
+        "/api/v1/auth/me",
+        headers={"Authorization": f"Bearer {valid}"},
+        json={"fullName": "Random Person", "studentId": "24CSE099", "section": "CSE 2"},
+    )
+    assert mismatched_name.status_code == 400
+    fake_name_token = sign_firebase_jwt(
+        priv, uid="uid-fake-name", email="fake-name@tint.edu.in", name="asdfgh qwerty"
+    )
+    fake_name = tc.put(
+        "/api/v1/auth/me",
+        headers={"Authorization": f"Bearer {fake_name_token}"},
+        json={"fullName": "asdfgh qwerty", "studentId": "24CSE098", "section": "CSE 2"},
+    )
+    assert fake_name.status_code == 400
+
     # Cannot upload notes before completing profile
     pdf = make_pdf_bytes("Kirchhoff Voltage Law Notes for CSE")
     blocked = tc.post(
