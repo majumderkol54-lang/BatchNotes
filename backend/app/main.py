@@ -525,34 +525,6 @@ def create_app(
             status_code=410,
             detail="Individual-file AI analysis is retired. BatchNotes processes contributions together at module level.",
         )
-        if not note_id:
-            raise HTTPException(status_code=400, detail="noteId is required.")
-        with db.connect() as conn:
-            row = conn.execute("SELECT * FROM notes WHERE id = ?", (note_id,)).fetchone()
-        if not row:
-            raise HTTPException(status_code=404, detail="Contribution not found.")
-
-        note = db.note_row_to_dict(row, include_extracted_text=True)
-        review, warning = await analyze_note_content(cfg, note)
-        now = _now_iso()
-
-        with db.connect() as conn:
-            cur = conn.execute(
-                "UPDATE notes SET ai_status = ?, ai_review_json = ?, updated_at = ? WHERE id = ?",
-                (review["outcome"], json.dumps(review), now, note_id),
-            )
-            if cur.rowcount == 0:
-                raise HTTPException(status_code=404, detail="Contribution not found.")
-            updated_row = conn.execute("SELECT * FROM notes WHERE id = ?", (note_id,)).fetchone()
-
-        res = {
-            "ok": True,
-            "note": db.note_row_to_dict(updated_row, include_extracted_text=True),
-            "liveAiConfigured": cfg.has_live_ai_key,
-        }
-        if warning:
-            res["warning"] = warning
-        return res
 
     @app.post("/api/v1/ai/synthesize")
     async def synthesize(body: SynthesizeBody, user: dict = Depends(require_user)) -> dict:
@@ -597,8 +569,8 @@ def create_app(
         pdf_bytes = await asyncio.to_thread(render_markdown_pdf, result["synthesizedMarkdown"])
         document_id = f"module_{int(datetime.now(timezone.utc).timestamp() * 1000)}_{secrets.token_hex(3)}"
         file_name = f"{subject['id']}-module-{module['number']}-synthesized-notes.pdf"
-        storage_path = store_note_pdf(
-            cfg, subject["id"], module["number"], "faculty-generated", document_id, file_name, pdf_bytes
+        storage_path = await asyncio.to_thread(
+            store_note_pdf, cfg, subject["id"], module["number"], "faculty-generated", document_id, file_name, pdf_bytes
         )
         now = _now_iso()
         try:
