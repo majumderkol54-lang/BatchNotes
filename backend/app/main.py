@@ -549,7 +549,7 @@ def create_app(
         ocr_warnings = []
         for source_row in rows:
             note = db.note_row_to_dict(source_row, include_extracted_text=True)
-            if not note.get("extractedPdfText", "").strip() and cfg.gemini_api_key:
+            if cfg.gemini_api_key:
                 try:
                     original_pdf = await asyncio.to_thread(read_note_pdf, cfg, source_row["storage_rel_path"])
                     if original_pdf:
@@ -563,6 +563,8 @@ def create_app(
                                 )
                 except Exception as exc:
                     ocr_warnings.append(f"OCR could not process {note['fileName']} ({type(exc).__name__}).")
+            elif not note.get("extractedPdfText", "").strip():
+                ocr_warnings.append(f"{note['fileName']} appears to need OCR, but GEMINI_API_KEY is not configured.")
             matching.append(note)
 
         result = await synthesize_module_notes(cfg, subject, module, matching)
