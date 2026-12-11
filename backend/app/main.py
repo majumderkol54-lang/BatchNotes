@@ -358,9 +358,12 @@ def create_app(
         clean_topic = topic.strip()
         if len(clean_topic) < 3:
             raise HTTPException(status_code=400, detail="Please enter a topic title (at least 3 characters).")
-        clean_section = section.strip() or user["section"]
+        requested_section = section.strip()
+        if requested_section and requested_section != user["section"]:
+            raise HTTPException(status_code=403, detail="You can upload contributions only under your registered section.")
+        clean_section = user["section"]
         if clean_section not in SECTIONS:
-            raise HTTPException(status_code=400, detail="Please select a valid section (CSE 1 to CSE 5).")
+            raise HTTPException(status_code=400, detail="Your registered section is not valid. Contact the college support team.")
 
         raw_bytes = await read_upload_limited(file, cfg.max_upload_bytes)
         if raw_bytes is None:
@@ -465,8 +468,10 @@ def create_app(
                 raise HTTPException(status_code=400, detail="Please enter a topic title (at least 3 characters).")
 
             next_section = (body.section if body.section is not None else row["contributor_section"]).strip()
+            if next_section != user["section"]:
+                raise HTTPException(status_code=403, detail="A contribution must remain associated with your registered section.")
             if next_section not in SECTIONS:
-                raise HTTPException(status_code=400, detail="Please select a valid section (CSE 1 to CSE 5).")
+                raise HTTPException(status_code=400, detail="Your registered section is not valid. Contact the college support team.")
 
             next_desc = (body.description if body.description is not None else row["description"]).strip()
             next_source = (body.sourceText if body.sourceText is not None else row["source_text"]).strip()
