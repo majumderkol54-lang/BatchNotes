@@ -24,21 +24,30 @@ import { CommandPalette } from "@/components/CommandPalette";
 import { cn } from "@/lib/utils";
 import { useAuth } from "./AuthContext";
 
-const NAV_GROUPS = [
+const STUDENT_NAV_GROUPS = [
   {
     heading: "Workspace",
     items: [
       { label: "Overview", href: "/dashboard", icon: LayoutDashboard },
       { label: "Notes Library", href: "/library", icon: Library },
       { label: "Contribute Notes", href: "/contribute", icon: Upload },
-      { label: "AI Study Desk", href: "/ai-desk", icon: Sparkles },
       { label: "Subjects & Modules", href: "/subjects", icon: BookOpen },
     ],
   },
+  { heading: "Account", items: [{ label: "My Profile", href: "/profile", icon: User }] },
+];
+
+const TEACHER_NAV_GROUPS = [
   {
-    heading: "Account",
-    items: [{ label: "My Profile", href: "/profile", icon: User }],
+    heading: "Faculty workspace",
+    items: [
+      { label: "Overview", href: "/dashboard", icon: LayoutDashboard },
+      { label: "Notes Library", href: "/library", icon: Library },
+      { label: "Module Synthesis", href: "/ai-desk", icon: Sparkles },
+      { label: "Subjects & Modules", href: "/subjects", icon: BookOpen },
+    ],
   },
+  { heading: "Account", items: [{ label: "My Profile", href: "/profile", icon: User }] },
 ];
 
 function initials(name?: string): string {
@@ -55,6 +64,7 @@ export function AppShell({ title, children }: { title: string; children: ReactNo
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [dark, setDark] = useState(false);
+  const navGroups = user?.role === "teacher" ? TEACHER_NAV_GROUPS : STUDENT_NAV_GROUPS;
 
   useEffect(() => {
     const saved = localStorage.getItem("batchnotes_theme") === "dark";
@@ -127,12 +137,12 @@ export function AppShell({ title, children }: { title: string; children: ReactNo
         </span>
         <div className="min-w-0">
           <p className="font-display text-base font-bold leading-none text-fg">BatchNotes</p>
-          <p className="mt-1 truncate text-xs text-fg-subtle">CSE 1 to 5 Academic Hub</p>
+          <p className="mt-1 truncate text-xs text-fg-subtle">College Academic Hub</p>
         </div>
       </Link>
 
       <nav aria-label="Primary navigation" className="flex-1 space-y-5 overflow-y-auto">
-        {NAV_GROUPS.map((group) => (
+        {navGroups.map((group) => (
           <div key={group.heading}>
             <p className="mb-1.5 px-2.5 text-xs font-semibold text-fg-subtle">{group.heading}</p>
             <div className="space-y-0.5">
@@ -174,7 +184,7 @@ export function AppShell({ title, children }: { title: string; children: ReactNo
           <div className="min-w-0 flex-1">
             <p className="truncate text-xs font-bold text-fg">{user.fullName}</p>
             <p className="truncate font-mono text-xs text-fg-subtle">
-              {user.section}, {user.studentId}
+              {user.role === "teacher" ? "Faculty" : `${user.section}, ${user.studentId}`}
             </p>
           </div>
         </div>
