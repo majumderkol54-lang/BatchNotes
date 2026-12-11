@@ -131,8 +131,8 @@ def create_app(
             row = conn.execute("SELECT * FROM students WHERE id = ?", (uid,)).fetchone()
             if row:
                 conn.execute(
-                    "UPDATE students SET role = ?, email = CASE WHEN ? != '' THEN ? ELSE email END, updated_at = ? WHERE id = ?",
-                    (role, email, email, now, uid),
+                    "UPDATE students SET role = ?, full_name = CASE WHEN ? != '' THEN ? ELSE full_name END, email = CASE WHEN ? != '' THEN ? ELSE email END, updated_at = ? WHERE id = ?",
+                    (role, name, name, email, email, now, uid),
                 )
                 row = conn.execute("SELECT * FROM students WHERE id = ?", (uid,)).fetchone()
             elif role == "teacher":
