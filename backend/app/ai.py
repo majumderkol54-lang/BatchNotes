@@ -156,7 +156,7 @@ async def analyze_note_content(settings: Settings, note: dict) -> tuple[dict, st
         return build_heuristic_review(note, combined), None
 
     prompt = (
-        "You are an academic verifier for first-year CSE engineering notes. "
+        "You are an academic verifier for college engineering notes. "
         f"Subject: {note['subjectName']} ({note['subjectCode']}), "
         f"Module {note['moduleNumber']} ({note['moduleTitle']}), Topic: {note['topic']}. "
         "Verify accuracy, rectify errors with explanation, and return ONLY valid JSON with keys: "
@@ -206,7 +206,7 @@ async def synthesize_module_notes(settings: Settings, subject: dict, module: dic
     corpus_parts: list[str] = []
     for n in notes:
         text = build_combined_source(n)
-        snippet = text[:1500] if text else ""
+        snippet = text
         corpus_parts.append(
             f"--- Section: {n['contributorSection']} | Topic: {n['topic']} | Status: {n['aiStatus']}\n{snippet}\n"
         )
@@ -219,7 +219,7 @@ async def synthesize_module_notes(settings: Settings, subject: dict, module: dic
         prompt = (
             f"Synthesize a clean, exam-ready, topic-wise Markdown study guide for "
             f"{subject['name']} ({subject['code']}), Module {module['number']}: {module['title']}, "
-            f"merging notes submitted by CSE sections 1–5 below. Rectify any contradictions and cite contributing sections.\n\n{corpus}"
+            f"merging the contributions from the academic sections listed below. Preserve equations and technical meaning, do not invent missing facts, explain contradictions, and cite the contributing section and source topic.\n\n{corpus}"
         )
         text, err, live_mode = await _call_provider(settings, prompt)
         if text and text.strip():
