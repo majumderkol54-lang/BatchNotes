@@ -10,7 +10,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel
 
-from .ai import ocr_pdf_bytes, synthesize_module_notes
+from .ai import analyze_note_content, build_combined_source, build_heuristic_review, ocr_pdf_bytes, synthesize_module_notes
 from .auth import FirebaseVerifier, extract_provider, needs_profile_completion
 from .config import Settings
 from .db import Database
@@ -583,11 +583,73 @@ def create_app(
         return {"ok": True, "deleted": True, "id": note_id}
 
     @app.post("/api/v1/ai/analyze")
-    async def analyze_note(body: AnalyzeBody, _user: dict = Depends(require_user)) -> dict:
-        raise HTTPException(
-            status_code=410,
-            detail="Individual-file AI analysis is retired. BatchNotes processes contributions together at module level.",
-        )
+    async def analyze_note(body: AnalyzeBody, user: dict = Depends(require_user)) -> dict:
+        note_id = body.noteId.strip()
+        if not note_id:
+            raise HTTPException(status_code=400, detail="noteId is required.")
+
+        with db.connect() as conn:
+            row = conn.execute("SELECT * FROM notes WHERE id = ?", (note_id,)).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="Contribution not found.")
+
+        if user.get("role") == "teacher" and not _teacher_can_access(
+            user, row["subject_id"], row["contributor_section"]
+        ):
+            raise HTTPException(status_code=404, detail="Contribution not found.")
+
+        note = db.note_row_to_dict(row, include_extracted_text=True)
+        warnings: list[str] = []
+
+        # Use Gemini OCR for scanned/image-only PDFs when native extraction found no text.
+        # The original PDF remains unchanged in Hugging Face storage.
+        if not (note.get("extractedPdfText") or "").strip() and cfg.gemini_api_key:
+            try:
+                original_pdf = await asyncio.to_thread(read_note_pdf, cfg, row["storage_rel_path"])
+                if original_pdf:
+                    ocr_text = await asyncio.to_thread(ocr_pdf_bytes, original_pdf, cfg.gemini_api_key)
+                    if ocr_text.strip():
+                        note["extractedPdfText"] = ocr_text.strip()
+                        with db.connect() as conn:
+                            conn.execute(
+                                "UPDATE notes SET extracted_pdf_text = ?, updated_at = ? WHERE id = ?",
+                                (note["extractedPdfText"], _now_iso(), note_id),
+                            )
+            except Exception as exc:
+                warnings.append(f"PDF text extraction/OCR failed ({type(exc).__name__}).")
+
+        combined_source = build_combined_source(note)
+        if combined_source:
+            try:
+                review, analysis_warning = await analyze_note_content(cfg, note)
+                if analysis_warning:
+                    warnings.append(analysis_warning)
+            except Exception as exc:
+                review = build_heuristic_review(note, combined_source)
+                warnings.append(f"Live AI analysis failed ({type(exc).__name__}); used the server-side fallback.")
+        else:
+            review = build_heuristic_review(note, "")
+            warnings.append(
+                "No readable text was extracted from this PDF. Check Gemini OCR configuration "
+                "or provide a text-based PDF before relying on AI verification."
+            )
+
+        now = _now_iso()
+        with db.connect() as conn:
+            conn.execute(
+                "UPDATE notes SET ai_status = ?, ai_review_json = ?, updated_at = ? WHERE id = ?",
+                (review["outcome"], json.dumps(review, ensure_ascii=False), now, note_id),
+            )
+            updated_row = conn.execute("SELECT * FROM notes WHERE id = ?", (note_id,)).fetchone()
+
+        response = {
+            "ok": True,
+            "note": db.note_row_to_dict(updated_row, include_extracted_text=True),
+            "liveAiConfigured": cfg.has_live_ai_key,
+        }
+        if warnings:
+            response["warning"] = " ".join(warnings)
+        return response
 
     @app.post("/api/v1/ai/synthesize")
     async def synthesize(body: SynthesizeBody, user: dict = Depends(require_user)) -> dict:
