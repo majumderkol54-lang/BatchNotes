@@ -35,7 +35,7 @@ function AiDeskContent() {
   const [selectedId, setSelectedId] = useState("");
   const [selectedNote, setSelectedNote] = useState<NoteContribution | null>(null);
   const [analyzing, setAnalyzing] = useState(false);
-  const [deskTab, setDeskTab] = useState<"inspect" | "synthesize">("synthesize");
+  const [deskTab, setDeskTab] = useState<"inspect" | "synthesize">(requestedId ? "inspect" : "synthesize");
 
   const [synthBusyKey, setSynthBusyKey] = useState("");
   const [synthOutput, setSynthOutput] = useState<{
@@ -182,6 +182,7 @@ function AiDeskContent() {
           value={deskTab}
           onChange={setDeskTab}
           options={[
+            { value: "inspect", label: "Individual Note Analysis", count: notes.length },
             { value: "synthesize", label: "Module Synthesis Map", count: subjects.length },
           ]}
         />

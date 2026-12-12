@@ -318,13 +318,23 @@ def test_upload_search_download_ai_and_owner_delete(client, tmp_path: Path):
     assert missing_file.json()["ok"] is False
     assert isinstance(missing_file.json()["error"], str) and missing_file.json()["error"]
 
-    # AI analysis ignores any spoofed outcome field
+    # Individual AI analysis is active, ignores spoofed outcomes, and persists its review.
     analyzed = tc.post(
         "/api/v1/ai/analyze",
         headers={"Authorization": f"Bearer {meera}"},
         json={"noteId": note_id, "outcome": "Needs Review"},
     )
-    assert analyzed.status_code == 410
+    assert analyzed.status_code == 200
+    analyzed_note = analyzed.json()["note"]
+    assert analyzed_note["aiStatus"] in {"Verified", "Correction Suggested", "Needs Review"}
+    assert analyzed_note["aiReview"]["mode"] == "server-heuristic-preview"
+    assert analyzed_note["aiReview"]["outcome"] == analyzed_note["aiStatus"]
+    persisted = tc.get(
+        f"/api/v1/notes/{note_id}",
+        headers={"Authorization": f"Bearer {meera}"},
+    )
+    assert persisted.status_code == 200
+    assert persisted.json()["note"]["aiReview"] == analyzed_note["aiReview"]
 
     # Students cannot start synthesis; faculty can.
     denied_synth = tc.post(
