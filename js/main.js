@@ -1,0 +1,1 @@
+/* BatchNotes frontend presentation shell */
