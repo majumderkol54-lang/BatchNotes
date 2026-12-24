@@ -482,7 +482,7 @@ export default function AdminOverviewPage() {
                 <span>Uploads by Section</span>
               </h2>
               <p className="mt-0.5 text-xs text-fg-muted">
-                Core CSE 1–5 sections plus any other active section with uploads.
+                Core BSH sections plus any other active section with uploads.
               </p>
               <div className="mt-4 space-y-3">
                 {sectionRows.map((sec) => (

@@ -20,10 +20,10 @@ function ScrollStageFallback() {
       </div>
       <div className="my-auto space-y-2.5">
         <div className="h-10 rounded-xl border border-primary/25 bg-surface/90 px-4 py-2.5 text-xs font-semibold text-fg">
-          03 · Cross-Section Synthesis (CSE 1–5)
+          03 · Cross-Section Synthesis (BSH)
         </div>
         <div className="h-10 rounded-xl border border-accent/30 bg-surface/85 px-4 py-2.5 text-xs font-semibold text-fg">
-          02 · PyMuPDF Token Verification
+          02 · Document Content Verification
         </div>
         <div className="h-10 rounded-xl border border-border-strong bg-surface/80 px-4 py-2.5 text-xs font-semibold text-fg">
           01 · Unmodified Source PDF Vault
@@ -54,10 +54,10 @@ const PIPELINE_CHAPTERS = [
   {
     index: 1,
     code: "02",
-    title: "PyMuPDF Token Inspection",
+    title: "Document Content Verification",
     summary:
-      "FastAPI extracts page text non-blockingly and compares theorems, circuit laws, and definitions against the selected MAKAUT course module.",
-    detail: "Middle 3D wireframe matrix illustrates extracted token verification.",
+      "Uploaded PDFs are checked for readable text and compared against the selected MAKAUT course module.",
+    detail: "Middle 3D wireframe matrix illustrates document content verification.",
     Icon: ShieldCheck,
   },
   {
@@ -65,8 +65,8 @@ const PIPELINE_CHAPTERS = [
     code: "03",
     title: "Cross-Section Synthesis",
     summary:
-      "Merge verified uploads across CSE 1 through CSE 5 into a unified Markdown study guide sorted by module number and textbook citations.",
-    detail: "Upper brass prism aligns the five CSE section nodes into one guide.",
+      "Merge verified uploads across BSH into a unified Markdown study guide sorted by module number and textbook citations.",
+    detail: "Upper brass prism brings the five BSH section groups together into one guide.",
     Icon: Layers,
   },
 ];

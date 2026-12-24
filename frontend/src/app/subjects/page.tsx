@@ -235,7 +235,7 @@ function SubjectsContent() {
               <div className="rounded-xl border border-dashed border-border-strong bg-bg p-8 text-center">
                 <p className="font-display text-base font-bold text-fg">No notes for {activeSub.shortName} yet</p>
                 <p className="mt-1 text-xs text-fg-muted">
-                  Be the first student in CSE 1–5 to upload notes for this subject.
+                  Be the first BSH student to upload notes for this subject.
                 </p>
                 <Link
                   href={`/contribute?subject=${encodeURIComponent(activeSub.id)}`}

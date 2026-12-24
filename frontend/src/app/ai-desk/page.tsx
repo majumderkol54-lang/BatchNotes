@@ -182,7 +182,7 @@ function AiDeskContent() {
             <div className="mt-4 rounded-xl border border-dashed border-border-strong bg-bg p-8 text-center">
               <p className="font-display text-base font-bold text-fg">No contributions to inspect yet</p>
               <p className="mt-1 text-xs text-fg-muted">
-                Upload a PDF note first so FastAPI + PyMuPDF can extract text and verify accuracy.
+                Upload a PDF note first so its text can be checked for accuracy.
               </p>
               <Link
                 href="/contribute"

@@ -283,7 +283,7 @@ function LibraryContent() {
               className="font-display text-3xl font-bold text-fg"
             />
             <p className="mt-1 text-sm text-fg-muted">
-              Search and filter student-contributed PDFs across CSE 1–5 by course, module, and AI verification status.
+              Search and filter student-contributed PDFs across BSH by course, module, and AI verification status.
             </p>
           </div>
           <button

@@ -31,8 +31,8 @@ const jetbrains = localFont({
 });
 
 export const metadata: Metadata = {
-  title: "BatchNotes — CSE 1–5 Academic Hub",
-  description: "Collaborative study notes across CSE sections 1–5, structured and verified by AI.",
+  title: "BatchNotes — BSH Academic Hub",
+  description: "Collaborative study notes for BSH students, structured and verified with AI.",
   icons: {
     icon: [{ url: "/favicon.svg", type: "image/svg+xml" }],
     shortcut: "/favicon.svg",

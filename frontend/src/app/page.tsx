@@ -44,7 +44,7 @@ function HeroSceneFallback() {
     >
       <div className="flex items-center justify-between text-xs font-mono font-bold text-primary">
         <span>MAKAUT 2026–27</span>
-        <span className="rounded-full bg-bg px-2.5 py-0.5 text-fg-muted">CSE 1–5 HUB</span>
+        <span className="rounded-full bg-bg px-2.5 py-0.5 text-fg-muted">BSH HUB</span>
       </div>
       <div className="my-auto space-y-3">
         <div className="rounded-xl border border-primary/20 bg-surface/90 p-4">
@@ -79,7 +79,7 @@ const HeroScene = dynamic(
 const HERO_FACTS = [
   { figure: "14", num: 14, suffix: "", label: "MAKAUT 2026 courses across 4 categories" },
   { figure: "10", num: 10, suffix: "", label: "Engineering streams represented" },
-  { figure: "25 MB", num: 25, suffix: " MB", label: "Validated PDF uploads parsed with PyMuPDF" },
+  { figure: "25 MB", num: 25, suffix: " MB", label: "PDF uploads checked for accuracy" },
   { figure: "100%", num: 100, suffix: "%", label: "Original contributed PDFs preserved" },
 ];
 

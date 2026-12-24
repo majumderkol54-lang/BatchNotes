@@ -22,7 +22,7 @@ function readPaletteTokens() {
   return { primary, accent, borderStrong, surface, isDark };
 }
 
-/** Scroll-synchronized 3D layer stack illustrating Raw PDF preservation, PyMuPDF parsing, and CSE 1-5 AI synthesis. */
+/** Scroll-synchronized 3D layer stack illustrating original PDF preservation, document text verification, and BSH synthesis. */
 export function ScrollArchitectureScene({
   progress,
   activeStage,
@@ -96,7 +96,7 @@ export function ScrollArchitectureScene({
 
     // Three exploded architectural layers stacked vertically:
     // 0: Original Preserved PDF Base
-    // 1: PyMuPDF Token Extraction Lattice
+    // 1: Document Text Extraction Lattice
     // 2: AI Verification & Cross-Section Crown
     const plateGeom = new THREE.BoxGeometry(2.65, 0.08, 2.0);
     const plateEdgeGeom = new THREE.EdgesGeometry(plateGeom);
@@ -134,7 +134,7 @@ export function ScrollArchitectureScene({
     middleLayer.add(scanBeam);
     rig.add(middleLayer);
 
-    // Top layer: AI Rectified Crown + 5 CSE convergence pillars
+    // Top layer: AI Rectified Crown + 5 BSH convergence pillars
     const topLayer = new THREE.Group();
     const topFillMat = new THREE.MeshPhysicalMaterial({
       color: new THREE.Color(initialTokens.accent),

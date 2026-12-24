@@ -211,8 +211,7 @@ function ContributeContent() {
               className="font-display text-3xl font-bold text-fg"
             />
             <p className="mt-1 text-sm text-fg-muted">
-              Any student across CSE 1–5 can contribute PDF notes. Uploads are stored on the FastAPI backend and
-              reflected across the batch library.
+              Any BSH student can contribute PDF notes and share them with classmates through the batch library.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2.5">
@@ -236,7 +235,7 @@ function ContributeContent() {
             <div className="mb-4">
               <h2 className="font-display text-xl font-bold text-fg">Submit Study Material</h2>
               <p className="mt-0.5 text-xs text-fg-muted">
-                Uploaded PDFs are extracted with PyMuPDF, indexed in Supabase PostgreSQL, and original files are stored in Hugging Face object storage.
+                Your PDF notes are checked, organized, and securely stored so classmates can access the original files.
               </p>
             </div>
 
@@ -492,8 +491,8 @@ function ContributeContent() {
                     <FileText className="size-3.5" aria-hidden="true" />
                   </span>
                   <div>
-                    <p className="font-bold text-fg">1. PyMuPDF Text Extraction</p>
-                    <p>Uploaded PDFs are validated, sanitized, and parsed automatically into searchable module context.</p>
+                    <p className="font-bold text-fg">1. PDF Text Extraction</p>
+                    <p>Uploaded PDFs are validated and processed into searchable course and module content.</p>
                   </div>
                 </div>
                 <div className="flex gap-2.5">

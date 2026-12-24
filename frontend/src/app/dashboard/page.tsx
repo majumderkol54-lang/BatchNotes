@@ -99,7 +99,7 @@ export default function DashboardPage() {
           <StatTile
             label="Your Uploads"
             value={stats?.myContributions ?? 0}
-            meta={`Contributed as ${user?.section ?? "CSE"}`}
+            meta={`Contributed as ${user?.section ?? "BSH"}`}
             icon={Upload}
             tone="accent"
           />
@@ -113,7 +113,7 @@ export default function DashboardPage() {
           <StatTile
             label="Courses & Sections"
             value={`${stats?.subjectCount ?? subjects.length} / ${stats?.sectionCount ?? 5}`}
-            meta="CSE 1 through CSE 5"
+            meta="BSH academic sections"
             icon={Layers}
             tone="indigo"
           />
@@ -214,7 +214,7 @@ export default function DashboardPage() {
             <div className="flex items-center justify-between border-b border-border px-5 py-4">
               <div>
                 <h2 className="font-display text-xl font-bold text-fg">Recent Contributions</h2>
-                <p className="text-xs text-fg-muted">Latest verified and pending PDFs across CSE 1–5.</p>
+                <p className="text-xs text-fg-muted">Latest verified and pending PDFs across BSH.</p>
               </div>
               <Link href="/library" className="text-xs font-bold text-primary hover:underline">
                 Open Library
@@ -266,7 +266,7 @@ export default function DashboardPage() {
             <div className="mb-4 flex items-center justify-between">
               <div>
                 <h2 className="font-display text-xl font-bold text-fg">Section Coverage</h2>
-                <p className="text-xs text-fg-muted">Contributions across CSE 1 through CSE 5.</p>
+                <p className="text-xs text-fg-muted">Contributions across BSH.</p>
               </div>
             </div>
 
