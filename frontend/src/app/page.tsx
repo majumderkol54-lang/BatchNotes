@@ -10,6 +10,7 @@ import { AuthCard } from "@/components/AuthCard";
 import { useAuth } from "@/components/AuthContext";
 import { AuthModal } from "@/components/AuthModal";
 import EqualizerLoader from "@/components/EqualizerLoader";
+import { InstallAppButton } from "@/components/InstallAppButton";
 import {
   LandingSyllabusExplorer,
   LandingVerificationShowcase,
@@ -284,6 +285,7 @@ export default function LandingPage() {
                 >
                   Browse Courses
                 </a>
+                <InstallAppButton className="h-12 px-5 text-sm" />
               </div>
 
               <div className="mt-8 border-t border-border pt-5">

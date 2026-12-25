@@ -29,6 +29,7 @@ import { cn } from "@/lib/utils";
 import { AgeConsentGate } from "./AgeConsentGate";
 import { useAuth } from "./AuthContext";
 import EqualizerLoader from "./EqualizerLoader";
+import { InstallAppButton } from "./InstallAppButton";
 import { fetchModerationSummary } from "@/lib/api";
 
 const STUDENT_NAV_GROUPS = [
@@ -282,6 +283,7 @@ export function AppShell({ title, children }: { title: string; children: ReactNo
             )}
           </div>
         </div>
+        <InstallAppButton fullWidth className="min-h-10 rounded-lg px-3 py-1.5" />
         <button
           type="button"
           onClick={() => signOut()}
