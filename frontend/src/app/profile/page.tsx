@@ -10,6 +10,7 @@ import { useAuth } from "@/components/AuthContext";
 import { DeleteAccountModal } from "@/components/DeleteAccountModal";
 import EqualizerLoader from "@/components/EqualizerLoader";
 import { FormErrorSummary, type FormErrorItem } from "@/components/FormErrorSummary";
+import { InstallAppButton } from "@/components/InstallAppButton";
 import { MyModerationNotices } from "@/components/MyModerationNotices";
 import { StatusBadge } from "@/components/StatusBadge";
 import { useToast } from "@/components/ToastProvider";
@@ -127,6 +128,7 @@ export default function ProfilePage() {
             <p className="mt-1 text-sm text-fg-muted">View and update your student profile synced across devices.</p>
           </div>
           <div className="flex flex-wrap gap-2.5">
+            <InstallAppButton className="min-h-9 rounded-lg px-3.5 py-2" />
             <button
               type="button"
               onClick={handleExport}

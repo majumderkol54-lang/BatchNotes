@@ -293,7 +293,16 @@ batchnotes/
     ├── tsconfig.json                             # TypeScript compiler configuration (@/* -> src/* path alias)
     ├── vercel.json                               # Vercel production rewrite (/api/* -> Render backend)
     ├── public/
-    │   └── favicon.svg                           # BatchNotes SVG app icon
+    │   ├── apple-touch-icon.png                  # 180x180 iOS Home Screen icon
+    │   ├── favicon.svg                           # BatchNotes SVG app icon
+    │   ├── manifest.webmanifest                  # Web app manifest (standalone, start_url /dashboard/?source=pwa)
+    │   ├── sw.js                                 # Hand-written service worker (app shell & static assets only)
+    │   └── icons/
+    │       ├── icon-192.png                      # 192x192 PWA icon
+    │       ├── icon-512-maskable.png             # 512x512 maskable PWA icon
+    │       └── icon-512.png                      # 512x512 PWA icon
+    ├── scripts/
+    │   └── verify-sw-cache-policy.mjs            # Verifies sw.js never caches auth, API, or PDF responses
     └── src/
         ├── app/
         │   ├── globals.css                       # Design tokens (light/dark themes), Tailwind v4 theme mapping, equalizer keyframes
@@ -309,6 +318,7 @@ batchnotes/
         │   ├── subjects/page.tsx                 # Category-filtered curriculum browser & per-module Library/Upload quick actions
         │   ├── profile/page.tsx                  # Student account settings, upload history, notices, JSON export, account deletion
         │   ├── moderation/page.tsx               # Scoped CR & Faculty moderation queue, contest reviews, and student directory
+        │   ├── offline/page.tsx                  # Static unauthenticated offline fallback page
         │   └── admin/
         │       ├── page.tsx                      # Super-admin overview stats & charts
         │       ├── audit/page.tsx                # Super-admin read-only paginated audit log
@@ -333,6 +343,7 @@ batchnotes/
         │   ├── FileDropzone.tsx                  # Accessible drag-and-drop .pdf file input (25 MB & MIME/extension validation)
         │   ├── FormErrorSummary.tsx              # Scroll/focusable form validation summary banner
         │   ├── HeroScene.tsx                     # Three.js interactive 3D academic lattice & orbital CSE section beacons
+        │   ├── InstallAppButton.tsx              # PWA install prompt button + iOS Safari sheet + 14-day dismissal
         │   ├── LandingSections.tsx               # Syllabus explorer, course cards, verification showcase, workflow steps
         │   ├── MotionRoot.tsx                    # Top-level MotionConfig wrapper respecting OS prefers-reduced-motion
         │   ├── MyModerationNotices.tsx           # Private uploader notices for reported/hidden notes & contest submission
@@ -344,6 +355,7 @@ batchnotes/
         │   ├── RoleBadge.tsx                     # Accessible "Faculty" / "CR · {section}" badge component
         │   ├── ScrollArchitectureScene.tsx       # Scroll-synchronized Three.js three-layer pipeline visualization
         │   ├── ScrollVerificationChapter.tsx     # Sticky scroll-driven chapter controller paired with ScrollArchitectureScene
+        │   ├── ServiceWorkerRegistrar.tsx        # Production-only SW registration + "Update available, reload" toast
         │   ├── StatusBadge.tsx                   # Accessible AI review status pill (Verified, Correction Suggested, Needs Review, Pending)
         │   ├── SubjectSelect.tsx                 # Grouped <optgroup> selector for the 14 MAKAUT subjects
         │   ├── TeacherDashboard.tsx              # Faculty-focused dashboard summary & assigned-subject quick actions
@@ -465,7 +477,30 @@ Protected endpoints require `Authorization: Bearer <firebase-id-token>`.
 ## Deployment Summary
 
 - **Backend (Render / Docker):** Deploy via [render.yaml](render.yaml) and [Dockerfile](Dockerfile). Health check runs at `/api/v1/health`.
-- **Frontend (Vercel):** Uses [frontend/vercel.json](frontend/vercel.json) to rewrite `/api/*` requests to `https://batchnotes-1.onrender.com/api/:path*`. Optionally set `NEXT_PUBLIC_API_BASE_URL=/api/v1` in Vercel to route browser requests cleanly through this same-origin rewrite.
+- **Frontend (Vercel):** Uses [frontend/vercel.json](frontend/vercel.json) to rewrite `/api/*` requests to `https://batchnotes-1.onrender.com/api/:path*` and set PWA cache headers for `/sw.js`, `/manifest.webmanifest`, and `/_next/static/*`. Optionally set `NEXT_PUBLIC_API_BASE_URL=/api/v1` in Vercel to route browser requests cleanly through this same-origin rewrite.
+
+---
+
+## PWA Testing & Release
+
+BatchNotes ships as an installable PWA with strict privacy isolation (`public/sw.js` caches only `/offline/`, icons, `/manifest.webmanifest`, and `/_next/static/*`; `/api/*`, `Authorization`, `Range`, cross-origin, and PDF responses always bypass the cache).
+
+### Local Verification
+1. Verify SW cache-isolation rules:
+   ```bash
+   node frontend/scripts/verify-sw-cache-policy.mjs
+   ```
+2. Build the static export and serve `frontend/out` over `http://localhost` (secure origin for Service Workers):
+   ```bash
+   cd frontend
+   STATIC_EXPORT=true npm run build
+   npx serve out -l 3000
+   ```
+3. In Chrome DevTools → **Application → Manifest** & **Service Workers**, confirm zero installability errors, `/sw.js` is activated, and switching Network to **Offline** shows `/offline/` with no cached notes or PDFs.
+
+### Release Notes
+- Every production build sets `NEXT_PUBLIC_BUILD_ID` (from env, `VERCEL_GIT_COMMIT_SHA`, or build timestamp) and registers `/sw.js?v=<BUILD_ID>`, prompting active users with `"Update available, reload"` before activating the new worker.
+- Do not cache `/sw.js` on the CDN (`Cache-Control: no-cache` is configured in [frontend/vercel.json](frontend/vercel.json)).
 
 ## License
 
