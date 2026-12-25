@@ -3,6 +3,7 @@ import localFont from "next/font/local";
 import type { ReactNode } from "react";
 import { AuthProvider } from "@/components/AuthContext";
 import { MotionRoot } from "@/components/MotionRoot";
+import { ServiceWorkerRegistrar } from "@/components/ServiceWorkerRegistrar";
 import { ToastProvider } from "@/components/ToastProvider";
 import { API_ORIGIN } from "@/lib/api";
 import "./globals.css";
@@ -73,7 +74,10 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       <body className="min-h-screen bg-bg text-fg font-sans antialiased">
         <MotionRoot>
           <AuthProvider>
-            <ToastProvider>{children}</ToastProvider>
+            <ToastProvider>
+              {children}
+              <ServiceWorkerRegistrar />
+            </ToastProvider>
           </AuthProvider>
         </MotionRoot>
       </body>
